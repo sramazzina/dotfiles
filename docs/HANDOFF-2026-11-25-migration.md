@@ -40,7 +40,7 @@ Per project, one at a time, the user names it:
 2. **#29** — company-wide changelog/versioning/release strategy for company projects (cardine, data-loader-v2). Hop plugins are out of scope (they follow upstream). Comment on #29 proposes "the CHANGELOG content decides the bump".
 3. **#30** — reduce emphasis (MANDATORY/NEVER/ALWAYS) in layers and project CLAUDE.md files; move never-bend rules to hooks/permissions.
 4. **Unification list** → issue + PR into `profiles/dev.md`: merge guard (superseded on 2026-12-03: cardine Rule 19 now accepts an explicit merge statement or `gh pr view` state `MERGED`, asks only when ambiguous — use that version, not the literal-`merged` one); `git pull` of `main` at task start. Then trim cardine Rule 19.
-5. **Permissions phase 2**: prune per-project `.claude/settings.local.json` (data-loader-v2 holds a hard-coded API key in a curl entry — security-relevant; hop-sqlserver-bulk-loader has one-off entries, a broad `Bash(git push *)` allow overlapping the push policy, old `mcp__plugin_serena_serena__*` names, stale `scheduled_tasks.lock`).
+5. **Permissions phase 2** (DONE 2026-12-14, see the last session section): prune per-project `.claude/settings.local.json` (data-loader-v2 holds a hard-coded API key in a curl entry — security-relevant; hop-sqlserver-bulk-loader has one-off entries, a broad `Bash(git push *)` allow overlapping the push policy, old `mcp__plugin_serena_serena__*` names, stale `scheduled_tasks.lock`).
 6. **Close #14** at the end: comment with server, date, enabled projects, and the non-dev projects left without the dev profile by choice (clickup-to-odoo, openmetadata-demo).
 7. **Language files**: add `languages/<lang>.md` only with the first real project in that language (no placeholders). Done for Bash (#31, PR #32, with serasoft-vscan).
 8. **Deferred minors** (unchanged from the previous handoff): guard `mvn -pl deploy verify` false ask; `docker -H x push` not caught; README `gh api` bullet lacks `--method`; push-policy and lang-import parked minors (dry run logs `created:` twice for `CLAUDE.local.md`).
@@ -144,3 +144,30 @@ Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
 - Subagent hygiene: one implementer claimed a report file it never wrote; the controller re-ran the suite. Keep "write the report with the Write tool" explicit in dispatches.
 - sera01: `~/.dotfiles` pulled to `445d896`. **Next for the user:** run `~/.dotfiles/install.sh` (sudo for the new apt packages), then `--check`, and report `tree-sitter --version`. Other machines: `git pull` + `install.sh`.
 - Still open: #63 follow-ups (non-blocking); stale remote branch `origin/feat/bash-language-layer`.
+
+## Session 2026-12-14 (sera01 verified, agent-monitor removed, permissions phase 2 done)
+
+- Merged after the previous section, not recorded before: PR #72 (`bf477c7`: hermetic tests keep XDG dirs inside the test home; a glow outside `~/.local/bin` — apt or any other PATH entry — is report-only drift `system install (<path>)`, never removed; fixes #70) and PR #73 (`f018c19`: `~/.config/opencode/AGENTS.md` links to the neutral rules).
+- **sera01 verified** after `install.sh`: `--check` aligned, 33 ok, only notice `outdated: oh_my_zsh (1 commits)`. Version formats confirmed on real binaries: `tree-sitter 0.27.3 (<sha>)` and `glow version 3.1.0 (<sha>)` both match the parsers in `tools/tree-sitter.sh` and `tools/glow.sh` (no `unknown` in the update check). This closes the "Unverified" note of the #62 session.
+- **Hook errors on every tool call**: cause was the old `agent-monitor` container (Compose project `~/work/oss/Claude-Code-Agent-Monitor`, `restart: unless-stopped`, mounted `~/.claude` as `/root/.claude`). On each start it wrote 8 hooks into `~/.claude/settings.json` calling `node /app/scripts/hook-handler.js`, a path that exists only inside the container. On the user's request: the 8 hook entries removed (rest of `settings.json` verified unchanged), container, image, network and volume removed, source folder and `~/.claude/agent-dashboard/` deleted. The `serena-hooks remind` hook also shows as "PreToolUse:Bash hook error" when it blocks a run of consecutive `grep` calls; that one is by design (left as is).
+- **Permissions phase 2** (Sonnet analysis, approved by the user):
+  - data-loader-v2: the "hard-coded API key" was `test-api-key-local` and the passwords were test-env defaults, all already committed in `test-env/`; the file is untracked (global git ignore). Not a security issue. `permissions.allow` 113 → 40: removed `git:*` (included push), `python3:*`, `curl:*` (now `curl -s http://localhost:8080/*` only), `Read(//tmp/**)`, `gh auth:*` (could print the token; now `gh auth status`), `docker run/exec/rm/network`, `gh api *`, one-offs, stale `mcp__plugin_serena_serena__*` and unverified `mcp__plugin_github_github__*` names.
+  - hop-sqlserver-bulk-loader: 41 → 14: removed `git push *`, `Read(//home/**)`, `find /`, `python3 *`, `gh api *`, fixed-message commits, stale Serena names; Maven variants → `Bash(mvn *)`. Tracked `.m2/settings.xml` is clean: credentials are `${env.GITHUB_ACTOR}`/`${env.GITHUB_TOKEN}` in every committed version.
+  - Serena tools are not re-added to project allow lists: the global `serena-hooks auto-approve` hook already approves `mcp__serena__*`. Global `ask`/`deny` rules still apply over project `allow`.
+  - Stale `scheduled_tasks.lock` (dead PIDs) removed in hop-sqlserver-bulk-loader and hop-distro-optimizer.
+  - Not yet checked live: the next Claude session in those two projects (missing rules show up as prompts or auto-mode decisions).
+
+**Next (user picks):** #63 follow-ups; #14 next project; #29; #30; unification list (item 4); parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
+
+### SSH push to GitHub on sera01 (2026-12-15/16; push works again, durable fix open)
+
+**Update 2026-12-16 (later):** `ssh -T git@github.com` answers "Hi sramazzina!". GitHub accepts `SHA256:42N6hmSm/NVwR895oFYsfZjVOIYZNTy7rPhpb/Hw4iM`, offered by the SSH agent (most likely the agent forwarded from the client machine), not by a file in `~/.ssh`. `~/.ssh/github-ssh-key` is still missing, and `~/.ssh/id_ed25519` (`hLmsA8…`) is still not used for GitHub. The pending handoff commit was pushed. Push from sera01 works only while the session has the forwarded agent (a detached tmux or a session without forwarding fails again). **Durable fix (user decides):** keep agent forwarding and drop the dangling `IdentityFile` line, or register a key that stays on sera01 and point `IdentityFile` to it.
+
+History:
+
+
+- `git push origin main` fails with `Permission denied (publickey)`. This handoff commit is local only until the push works.
+- `~/.ssh/config` sends `IdentityFile ~/.ssh/github-ssh-key` for `github.com`. That file was missing on 2026-12-14, appeared on 2026-12-15 (ED25519, `SHA256:42N6hmSm/NVwR895oFYsfZjVOIYZNTy7rPhpb/Hw4iM`, rejected by GitHub), and was gone again on 2026-12-16.
+- On 2026-12-16 a new pair `~/.ssh/id_ed25519` / `.pub` appeared (matching, `SHA256:hLmsA8qMQg1O7KKwzax0NvRWVBmbOjVgpm6rDTqGuTM`, comment from the Windows workstation `SERA-SRAMAZZINA`). GitHub rejects it too (`ssh -T -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes`), so it is not registered on any GitHub account. The SSH agent holds no identities.
+- The token has no `admin:public_key` scope, so the registered keys cannot be listed from here.
+- To fix (user): register the chosen key on GitHub, point `IdentityFile` in `~/.ssh/config` to it, check `ssh -T git@github.com` answers "Hi sramazzina!", then push. Fallback for a single push without config changes: `git -c credential.helper='!gh auth git-credential' push https://github.com/sramazzina/dotfiles.git main`.
