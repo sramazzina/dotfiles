@@ -23,14 +23,32 @@ STUB
   : > "$TEST_HOME/calls.log"
 }
 
+# hook_answer_when_prompted OUTFILE ANSWER: wait (max 5 s) until OUTFILE shows the prompt, then print ANSWER.
+# Waiting is safe: the hook drains pending input before it prints the prompt, so once the prompt text is visible
+# the drain is done and the answer is not discarded as typed-ahead input.
+# On timeout the answer is printed anyway, so the hook ends and the test fails on its assertions, not by hanging.
+hook_answer_when_prompted() {
+  local _
+  for _ in $(seq 1 100); do
+    grep -q -F 'Update now? [Y/n]' "$1" 2>/dev/null && break
+    sleep 0.05
+  done
+  printf '%s' "$2"
+}
+
 # run_hook [stdin-text]: HOOK_TTY=1 treats the shell as interactive; extra env goes in HOOK_ENV (array).
 run_hook() {
   local input="${1-}"
   local env_args=(DOTFILES_INSTALL="$HDIR/install.stub")
   [ "${HOOK_TTY:-1}" = 1 ] && env_args+=(DOTFILES_UPDATE_TTY=1)
   [ -n "${HOOK_ENV[*]:-}" ] && env_args+=("${HOOK_ENV[@]}")
-  # The answer arrives after the prompt is up: the hook discards input that is already pending (type-ahead).
-  HOUT="$( { trap '' PIPE; [ -z "$input" ] || sleep 0.3; printf '%s' "$input" 2>/dev/null || true; } | env "${env_args[@]}" zsh -f -c "source '$HDIR/update-check.zsh'" 2>&1)"
+  # The answer is sent once the prompt is on screen: the hook discards input that is already pending (type-ahead).
+  local out="$TEST_HOME/hook.out"
+  : > "$out"
+  # shellcheck disable=SC2094 # the helper only reads the file while the pipeline writes it
+  { trap '' PIPE; [ -z "$input" ] || hook_answer_when_prompted "$out" "$input" 2>/dev/null || true; } \
+    | env "${env_args[@]}" zsh -f -c "source '$HDIR/update-check.zsh'" > "$out" 2>&1
+  HOUT="$(cat "$out")"
 }
 
 # hook_calls_wait PATTERN: poll up to 2 s for PATTERN in calls.log.
@@ -136,7 +154,10 @@ test_hook_default_install_resolved_through_symlink() {
   cp "$HDIR/install.stub" "$TEST_HOME/X/install.sh"
   ln -s "$TEST_HOME/X/shell/zsh/update-check.zsh" "$TEST_HOME/Y/hook.zsh"
   local out
-  out="$( { sleep 0.3; printf 'y\n'; } | env DOTFILES_UPDATE_TTY=1 zsh -f -c "source '$TEST_HOME/Y/hook.zsh'" 2>&1)"
+  : > "$TEST_HOME/sym.out"
+  # shellcheck disable=SC2094 # the helper only reads the file while the pipeline writes it
+  { hook_answer_when_prompted "$TEST_HOME/sym.out" $'y\n'; } | env DOTFILES_UPDATE_TTY=1 zsh -f -c "source '$TEST_HOME/Y/hook.zsh'" > "$TEST_HOME/sym.out" 2>&1
+  out="$(cat "$TEST_HOME/sym.out")"
   assert_contains "$out" "Update now? [Y/n]" "question"
   assert_contains "$(cat "$TEST_HOME/calls.log")" "--upgrade" "default install.sh found through the symlink"
 }
@@ -173,8 +194,11 @@ test_hook_prompt_discards_typed_ahead_input() {
   hook_ready
   hook_item_cache
   # An Enter typed before the prompt appeared must not count as the default yes; the real answer (n) comes later.
-  HOUT="$( { printf '\n'; sleep 0.4; printf 'n\n'; } | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
-    zsh -f -c "source '$HDIR/update-check.zsh'" 2>&1)"
+  : > "$TEST_HOME/hook.out"
+  # shellcheck disable=SC2094 # the helper only reads the file while the pipeline writes it
+  { printf '\n'; hook_answer_when_prompted "$TEST_HOME/hook.out" $'n\n'; } | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
+    zsh -f -c "source '$HDIR/update-check.zsh'" > "$TEST_HOME/hook.out" 2>&1
+  HOUT="$(cat "$TEST_HOME/hook.out")"
   assert_contains "$HOUT" "Update now? [Y/n]" "question"
   assert_not_contains "$(cat "$TEST_HOME/calls.log")" "--upgrade" "stray Enter must not start the upgrade"
   [ ! -e "$HCACHE/updates" ] || fail "the later n was not read"
@@ -243,8 +267,10 @@ test_hook_lock_released_after_prompt_while_shell_lives() {
   hook_ready
   hook_item_cache
   # first shell answers n, then stays alive for 2 s (bounded); a second shell must still get a prompt
-  ( { sleep 0.3; printf 'n\n'; } | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
-      zsh -f -c "source '$HDIR/update-check.zsh'; sleep 2" >/dev/null 2>&1 ) &
+  : > "$TEST_HOME/first.out"
+  # shellcheck disable=SC2094 # the helper only reads the file while the pipeline writes it
+  ( { hook_answer_when_prompted "$TEST_HOME/first.out" $'n\n'; } | env DOTFILES_INSTALL="$HDIR/install.stub" DOTFILES_UPDATE_TTY=1 \
+      zsh -f -c "source '$HDIR/update-check.zsh'; sleep 2" > "$TEST_HOME/first.out" 2>&1 ) &
   local bg=$!
   for _ in $(seq 1 20); do [ ! -e "$HCACHE/updates" ] && break; sleep 0.1; done
   [ ! -e "$HCACHE/updates" ] || { wait "$bg"; fail "first shell did not finish its prompt"; }
