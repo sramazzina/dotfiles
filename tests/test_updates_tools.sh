@@ -33,7 +33,7 @@ nvm() {
   echo "nvm \$*" >> "$TEST_HOME/calls.log"
   case "\$1" in
     --version) echo "\$STUB_NVM_VERSION" ;;
-    version) echo "\$STUB_NODE_LOCAL" ;;
+    version) echo "\$STUB_NODE_LOCAL"; [ "\$STUB_NODE_LOCAL" != N/A ] || return 3 ;;
     version-remote) echo "\$STUB_NODE_REMOTE" ;;
   esac
 }
@@ -137,6 +137,25 @@ test_node_lts_upgrade_sets_default() {
   assert_eq "nvm install --lts --reinstall-packages-from=current
 nvm alias default lts/*" "$(calls | grep -E '^nvm (install|alias)')" "nvm calls, in order"
   assert_contains "$OUT" "upgraded: tool_node_lts (22.23.1 → 22.23.2)" "log"
+}
+
+test_nvm_and_node_behind_moves_packages_and_default() {
+  upd_ready
+  tools_world behind          # nvm 0.40.9 and Node v22.23.1, both behind
+  run_upd --upgrade
+  assert_eq 0 "$RC" "rc: $OUT"
+  assert_eq "nvm install --lts --reinstall-packages-from=current
+nvm alias default lts/*" "$(calls | grep -E '^nvm (install|alias)')" "LTS installed once, packages moved, default moved"
+}
+
+test_nvm_apply_fresh_installs_lts() {
+  upd_ready
+  tools_world current
+  export STUB_NODE_LOCAL=N/A  # no LTS installed yet
+  ( PATH="$TEST_HOME/bin:$PATH"
+    . "$REPO_ROOT/lib/common.sh"; . "$REPO_ROOT/lib/github_release.sh"; . "$REPO_ROOT/tools/nvm.sh"
+    tool_nvm_apply ) >/dev/null 2>&1
+  assert_contains "$(calls)" "nvm install --lts" "fresh machine gets an LTS"
 }
 
 test_node_lts_without_nvm_is_silent() {
