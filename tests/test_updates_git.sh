@@ -106,6 +106,34 @@ test_upgrade_reexecs_once_after_pull() {
   assert_eq "$(git -C "$CLONE" rev-parse '@{u}')" "$(git -C "$CLONE" rev-parse HEAD)" "pulled"
 }
 
+test_upgrade_reexec_keeps_lock_no_deadlock() {
+  git_ready
+  mark_install
+  # the re-exec'd install.sh reports whether it still has the inherited lock fd
+  sed -i 's/^main "\$@"$/[ -e \/proc\/self\/fd\/9 ] \&\& echo FD9-OPEN\nmain "$@"/' "$PUSHER/install.sh"
+  git -C "$PUSHER" add -A; git -C "$PUSHER" commit -q -m "probe fd 9"; git -C "$PUSHER" push -q origin HEAD
+  DOTFILES_UPDATE_LOCK_WAIT=2 run_upd --upgrade
+  # rc is not checked: the normal install after the re-exec tries the missing tools, which have no fixtures
+  assert_eq 1 "$(printf '%s\n' "$OUT" | grep -c '^REEXEC-MARK$')" "exactly one re-exec"
+  assert_not_contains "$OUT" "still running" "the re-exec waited on its own lock"
+  assert_contains "$OUT" "FD9-OPEN" "fd 9 stayed open across the exec"
+}
+
+test_upgrade_children_do_not_inherit_lock_fd() {
+  git_ready
+  # a git wrapper that records whether it inherited the lock fd (the _status of dotfiles runs `git status`)
+  local real; real="$(command -v git)"
+  cat > "$TEST_HOME/bin/git" <<SHIM
+#!/bin/sh
+if [ -e /proc/self/fd/9 ]; then echo "fd9=present" >> "$TEST_HOME/fd.log"; else echo "fd9=absent" >> "$TEST_HOME/fd.log"; fi
+exec "$real" "\$@"
+SHIM
+  chmod +x "$TEST_HOME/bin/git"
+  run_upd --upgrade
+  [ -s "$TEST_HOME/fd.log" ] || fail "the git wrapper never ran"
+  assert_not_contains "$(cat "$TEST_HOME/fd.log")" "fd9=present" "an --upgrade child inherited the lock fd"
+}
+
 test_upgrade_reexec_runs_normal_install_first() {
   git_ready
   mark_install

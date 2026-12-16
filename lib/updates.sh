@@ -95,7 +95,7 @@ updates_id_active() {
   done
   [ "$defined" = 1 ] || return 1
   if declare -F "${id}_status" >/dev/null; then
-    st="$("${id}_status")" || return 1
+    st="$("${id}_status" 9>&-)" || return 1
     [ "${st%% *}" = ok ] || return 1
   fi
 }
@@ -194,7 +194,8 @@ updates_check_main() {
   exec 9>"$dir/check.lock"
   flock -n 9 || return 0
   env_load_tools
-  lines="$(updates_collect)" || lines=""
+  # fd 9 holds the lock: the children must not inherit it, or a leftover child would keep the lock after the check
+  lines="$(updates_collect 9>&-)" || lines=""
   { printf '%s\n' "$lines" | grep -E '^(item|note) ' || true; } | updates_write_atomic "$dir/updates" || true
   date +%s | updates_write_atomic "$dir/last-check" || true
   while IFS=' ' read -r kind rest; do
@@ -212,21 +213,32 @@ updates_check_main() {
 # --upgrade: apply every outdated id (one failure does not stop the others), re-apply the
 # _always_upgrade ids, show the notices, drop the cache of pending updates.
 updates_upgrade_main() {
-  local id out rc note
+  local id out rc note wait_s="${DOTFILES_UPDATE_LOCK_WAIT:-60}"
+  case "$wait_s" in ''|*[!0-9]*) wait_s=60 ;; esac
+  # Take check.lock so the upgrade does not overlap a running background check (the check would rewrite
+  # the cache this run removes). After the re-exec fd 9 is the inherited descriptor that already holds
+  # the lock: reopening it would close that descriptor and drop the lock, so it is left alone.
+  # Every child below runs with fd 9 closed, so no child outlives this process holding the lock.
+  if [ -z "${DOTFILES_UPGRADE_REEXEC:-}" ] && mkdir -p "$UPDATE_CACHE_DIR" && exec 9>"$UPDATE_CACHE_DIR/check.lock"; then
+    if ! flock -n 9; then
+      log "note: waiting for a running update check"
+      flock -w "$wait_s" 9 || log "note: update check still running, lock not taken"
+    fi
+  fi
   env_load_tools
   updates_build_ids
   if [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ]; then
-    env_main || return "$?"
-    agents_main
+    env_main 9>&- || return "$?"
+    agents_main 9>&-
   fi
   for id in "${UPDATE_IDS[@]}"; do
     declare -F "${id}_outdated" >/dev/null || continue
     # after the re-exec the checkout is already current: run the normal install, then the rest
     if [ "$id" = dotfiles ] && [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ]; then continue; fi
-    if note="$(updates_dotfiles_skip_reason "$id")"; then log "skipped: $id ($note)"; continue; fi
+    if note="$(updates_dotfiles_skip_reason "$id" 9>&-)"; then log "skipped: $id ($note)"; continue; fi
     updates_id_active "$id" || continue
     rc=0
-    out="$("${id}_outdated")" || rc=$?
+    out="$("${id}_outdated" 9>&-)" || rc=$?
     out="${out%%$'\n'*}"
     if [ "$rc" != 0 ]; then log "unknown: $id"; continue; fi
     case "$out" in
@@ -243,7 +255,7 @@ updates_upgrade_main() {
   done
   for id in "${UPDATE_IDS[@]}" apt_upgradable; do
     updates_id_active "$id" || continue
-    note="$(updates_notice_of "$id")"
+    note="$(updates_notice_of "$id" 9>&-)"
     if [ -n "$note" ]; then log "note: $note"; fi
   done
   rm -f "$UPDATE_CACHE_DIR/updates"
@@ -254,7 +266,7 @@ updates_upgrade_main() {
 updates_run_upgrade() {
   local id="$1" detail="$2" fn="${1}_apply"
   declare -F "${id}_upgrade" >/dev/null && fn="${id}_upgrade"
-  if "$fn"; then
+  if "$fn" 9>&-; then
     log "upgraded: $id ($detail)"
   else
     log "failed: $id"
@@ -266,12 +278,13 @@ updates_run_upgrade() {
 # Pulls the dotfiles checkout and restarts "install.sh --upgrade" from the new code (once: the marker
 # variable stops a second restart). A failed pull is logged and the run goes on with the old code.
 updates_dotfiles_pull_reexec() {
-  if ! dotfiles_upgrade; then
+  if ! dotfiles_upgrade 9>&-; then
     log "failed: dotfiles"
     # shellcheck disable=SC2034 # FAILED is read by install.sh (exit code)
     FAILED=1
     return 0
   fi
   log "pulled: dotfiles ($1), restarting from the new code"
+  # no 9>&- here: fd 9 (the lock) must survive the exec
   exec env DOTFILES_UPGRADE_REEXEC=1 "$REPO_ROOT/install.sh" --upgrade
 }
