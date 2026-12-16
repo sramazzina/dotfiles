@@ -159,7 +159,9 @@ Optional: move root `HANDOFF-2026-11-23-bootstrap.md` into `docs/`.
 
 **Next (user picks):** #63 follow-ups; #14 next project; #29; #30; unification list (item 4); parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
 
-### SSH push to GitHub on sera01 (2026-12-15/16; push works again, durable fix open)
+### SSH push to GitHub on sera01 (2026-12-15/16; resolved with agent forwarding)
+
+**Decision 2026-12-16:** the user chose agent forwarding. The dangling `IdentityFile ~/.ssh/github-ssh-key` line was removed from the `Host github.com` block of `~/.ssh/config` (backup `~/.ssh/config.bak-20261216`, delete when no longer needed). `ssh -T git@github.com` still answers "Hi sramazzina!". Known limit: sessions without the forwarded agent (e.g. a detached tmux) cannot push; a key that stays on sera01 and is registered on GitHub would remove it.
 
 **Update 2026-12-16 (later):** `ssh -T git@github.com` answers "Hi sramazzina!". GitHub accepts `SHA256:42N6hmSm/NVwR895oFYsfZjVOIYZNTy7rPhpb/Hw4iM`, offered by the SSH agent (most likely the agent forwarded from the client machine), not by a file in `~/.ssh`. `~/.ssh/github-ssh-key` is still missing, and `~/.ssh/id_ed25519` (`hLmsA8…`) is still not used for GitHub. The pending handoff commit was pushed. Push from sera01 works only while the session has the forwarded agent (a detached tmux or a session without forwarding fails again). **Durable fix (user decides):** keep agent forwarding and drop the dangling `IdentityFile` line, or register a key that stays on sera01 and point `IdentityFile` to it.
 
