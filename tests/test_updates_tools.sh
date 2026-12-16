@@ -233,3 +233,75 @@ test_always_upgrade_id_reapplied_and_never_checked() {
   assert_contains "$out" "upgraded: tool_x (always)" "log"
   assert_contains "$(calls)" "tool_x installer fetched" "installer re-run with nothing outdated"
 }
+
+# "Cannot tell" for the vendor-JSON endpoints: an answer we cannot read is "unknown", never an item.
+# Each row: tool id, URL regex of its version endpoint, its installed-binary shim.
+VENDOR_JSON_TOOLS="tool_herdr|^https://herdr\\.dev/latest\\.json|\$HOME/.local/bin/herdr
+tool_herdr_core|releases\\.herdr\\.dev/core/latest\\.json|\$HOME/.local/bin/herdr-core
+tool_opencode|opencode\\.ai/update/api/latest/cli/npm|\$HOME/.opencode/bin/opencode"
+
+# map_text_first <url-regex> <text>: like map_text, but wins over the entries already in the map
+# (the curl shim serves the first match).
+map_text_first() {
+  local old; old="$(cat "$SHIM_CURL_MAP")"
+  : > "$SHIM_CURL_MAP"
+  map_text "$1" "$2"
+  printf '%s\n' "$old" >> "$SHIM_CURL_MAP"
+}
+
+# assert_unknown_not_item <id>: the run succeeded, reported "unknown: <id>" and cached no item for it.
+assert_unknown_not_item() {
+  assert_eq 0 "$RC" "$1 rc: $OUT"
+  assert_contains "$OUT" "unknown: $1" "$1 reported as unknown"
+  assert_not_contains "$(cat "$CACHE/updates")" "item $1 " "$1 no cache item"
+}
+
+# vendor_row_cleanup: remove this row's home before the next row sets up a new one (TMPDIR pointed into it).
+vendor_row_cleanup() { teardown_home; unset TMPDIR; }
+
+test_vendor_json_curl_failure_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    SHIM_FAIL=curl run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
+
+test_vendor_json_null_version_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    map_text_first "$re" '{"version":null}'
+    run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
+
+test_vendor_json_missing_version_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    map_text_first "$re" '{}'
+    run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
+
+test_vendor_unparsable_installed_version_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    home_bin "$(eval echo "$bin")" "echo '${id#tool_} dev-build'"
+    run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
