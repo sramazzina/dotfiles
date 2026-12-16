@@ -20,6 +20,7 @@ map_text() {
 tools_world() {
   local uv=0.13.14 bun=1.4.5 oc=2.5.1 hd=0.9.5 hc=0.1.23 se=2.2.0rc1 nvm=0.41.0 node=v22.23.2
   if [ "$1" = behind ]; then uv=0.13.13 bun=1.4.4 oc=2.5.0 hd=0.9.4 hc=0.1.22 se=2.1.0 nvm=0.40.9 node=v22.23.1; fi
+  se="${SERENA_INSTALLED:-$se}"   # optional override of the installed serena
   # real outputs, checked 2026-12-11: "uv 0.10.5", "1.4.5", "opencode v2.3.2", "herdr 0.9.5", "hc 0.1.23"
   home_bin "$HOME/.local/bin/uv" "echo \"uv \$*\" >> \"$TEST_HOME/calls.log\"
 case \"\$1\" in --version) echo 'uv $uv (abc 2026-12-01)' ;; tool) [ \"\$2\" != list ] || printf 'serena-agent v$se\n- serena\n- serena-hooks\n' ;; esac"
@@ -54,6 +55,8 @@ NVM
     t=$((t + 1))
     [ "$k" != "${PYPI_NEWEST:-2.2.0rc1}" ] || break
   done
+  # $PYPI_BACKPORT (optional): a non-yanked release uploaded after all the others, e.g. a 2.1.1 backport.
+  [ -z "${PYPI_BACKPORT:-}" ] || rel="$rel\"$PYPI_BACKPORT\":[{\"yanked\":false,\"upload_time_iso_8601\":\"2026-08-01T00:00:00Z\"}],"
   map_text 'pypi\.org/pypi/serena-agent/json' "{\"info\":{\"version\":\"2.1.0\"},\"releases\":{$rel\"2.3.0\":[{\"yanked\":true,\"upload_time_iso_8601\":\"2026-09-01T00:00:00Z\"}]}}"
   # installers (only reached by --upgrade)
   map_text 'astral\.sh/uv/install\.sh' 'exit 0'
@@ -201,6 +204,15 @@ test_serena_same_prerelease_silent() {
   run_upd --check-updates
   assert_not_contains "$OUT" "unknown" "sources answered"
   assert_not_contains "$(cat "$CACHE/updates")" "tool_serena" "equal prerelease"
+}
+
+test_serena_older_backport_upload_not_outdated() {
+  upd_ready
+  SERENA_INSTALLED=2.2.0 PYPI_NEWEST=2.2.0 PYPI_BACKPORT=2.1.1 tools_world current   # 2.1.1 uploaded last
+  run_upd --check-updates
+  assert_not_contains "$OUT" "unknown" "sources answered"
+  assert_not_contains "$OUT" "outdated: tool_serena" "older backport is no update"
+  assert_not_contains "$(cat "$CACHE/updates")" "item tool_serena" "cache"
 }
 
 # The _always_upgrade path (no tool uses it today): a synthetic id, driven in-process.
