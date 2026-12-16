@@ -161,7 +161,7 @@ test_nvm_apply_profile_devnull_then_install_lts() {
   local body
   body='echo "nvm-profile: [${PROFILE:-unset}]" >> "'"$TEST_HOME"'/calls.log"
 mkdir -p "$HOME/.nvm"
-printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" "'"$TEST_HOME"'" > "$HOME/.nvm/nvm.sh"'
+printf "nvm() { echo \"nvm-cmd: \$*\" >> \"%s/calls.log\"; case \"\$1\" in install) touch \"\$NVM_DIR/lts\" ;; version) if [ -e \"\$NVM_DIR/lts\" ]; then echo v20.18.0; else echo N/A; return 3; fi ;; esac; }\n" "'"$TEST_HOME"'" > "$HOME/.nvm/nvm.sh"'
   SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
   assert_contains "$(calls)" "api.github.com/repos/nvm-sh/nvm/releases/latest" "latest tag resolved"
   assert_contains "$(calls)" "raw.githubusercontent.com/nvm-sh/nvm/v9.9.9/install.sh" "nvm url uses resolved tag"
@@ -177,7 +177,7 @@ test_nvm_apply_creates_nvm_dir_before_installer() {
   local body
   body='if [ -n "${NVM_DIR:-}" ] && [ ! -d "$NVM_DIR" ]; then echo "You have \$NVM_DIR set to \"$NVM_DIR\", but that directory does not exist." >&2; exit 1; fi
 echo "nvm-dir-present" >> "'"$TEST_HOME"'/calls.log"
-printf "nvm() { if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" > "$NVM_DIR/nvm.sh"'
+printf "nvm() { case \"\$1\" in install) touch \"\$NVM_DIR/lts\" ;; version) if [ -e \"\$NVM_DIR/lts\" ]; then echo v20.18.0; else echo N/A; return 3; fi ;; esac; }\n" > "$NVM_DIR/nvm.sh"'
   NVM_DIR="$HOME/.nvm" SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
   assert_contains "$(calls)" "nvm-dir-present" "installer ran with NVM_DIR present"
   assert_contains "$OUT" "changed: tool_nvm" "nvm changed"
@@ -192,7 +192,7 @@ test_nvm_apply_pins_install_dir_when_xdg_set() {
   local body
   body='d="${NVM_DIR:-${XDG_CONFIG_HOME:+$XDG_CONFIG_HOME/nvm}}"; d="${d:-$HOME/.nvm}"
 mkdir -p "$d"
-printf "nvm() { if [ \"\$1 \$2\" = \"version lts/*\" ]; then echo v20.18.0; fi; }\n" > "$d/nvm.sh"'
+printf "nvm() { case \"\$1\" in install) touch \"\$NVM_DIR/lts\" ;; version) if [ -e \"\$NVM_DIR/lts\" ]; then echo v20.18.0; else echo N/A; return 3; fi ;; esac; }\n" > "$d/nvm.sh"'
   SHIM_CURL_API_BODY='{"tag_name":"v9.9.9"}' SHIM_CURL_MATCH=nvm-sh SHIM_CURL_BODY="$body" run_tools
   [ -r "$HOME/.nvm/nvm.sh" ] || fail "nvm not installed in ~/.nvm despite XDG_CONFIG_HOME"
   assert_contains "$OUT" "changed: tool_nvm" "nvm changed"

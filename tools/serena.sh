@@ -25,7 +25,8 @@ tool_serena_apply() {
 # but the installer uses --prerelease allow, so "latest" is the non-yanked release whose files were uploaded
 # last (max upload_time_iso_8601; prereleases included). That avoids PEP 440 ordering in Bash: the tool is
 # outdated when that version string differs from the installed one (suffixes kept: 2.2.0rc1 -> 2.2.0rc2 and
-# 2.2.0rc1 -> 2.2.0 are both updates). Upgrade = `uv tool upgrade --prerelease allow serena-agent`
+# 2.2.0rc1 -> 2.2.0 are both updates), unless the installed one is numerically newer (a backport uploaded
+# last, e.g. 2.1.1 after 2.2.0, is no update). Releases uv cannot resolve are a known limit of this check. Upgrade = `uv tool upgrade --prerelease allow serena-agent`
 # (flag verified with `uv tool upgrade --help` on uv 0.10.5; it keeps the Python chosen at install).
 tool_serena_outdated() {
   local uv out installed json latest
@@ -39,7 +40,7 @@ tool_serena_outdated() {
     | {k: .key, t: ([.value[]? | select((.yanked // false) | not) | .upload_time_iso_8601] | max)}
     | select(.t != null)] | max_by(.t) | .k // empty')" || return 1
   [ -n "$latest" ] || return 1
-  [ "$latest" = "$installed" ] || printf '%s → %s\n' "$installed" "$latest"
+  [ "$latest" = "$installed" ] || version_newer "$latest" "$installed" || printf '%s → %s\n' "$installed" "$latest"
 }
 
 tool_serena_upgrade() {
