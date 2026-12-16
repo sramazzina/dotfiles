@@ -91,6 +91,56 @@ test_hook_background_check_extends_user_git_ssh_command() {
   assert_contains "$(cat "$TEST_HOME/env.log")" "ssh=ssh -i /k/id -o BatchMode=yes" "user command kept, options appended"
 }
 
+# hook_git_isolate: only the .gitconfig in the test HOME may supply git config (no system file, no host override).
+hook_git_isolate() {
+  unset GIT_SSH_COMMAND GIT_CONFIG_GLOBAL GIT_CONFIG_COUNT
+  export GIT_CONFIG_NOSYSTEM=1
+  printf '[core]\n\tsshCommand = ssh -i /k/custom\n' > "$TEST_HOME/.gitconfig"
+}
+
+test_hook_background_check_uses_core_sshcommand() {
+  hook_ready
+  hook_git_isolate
+  run_hook
+  hook_calls_wait -- "--check-updates" || fail "no background --check-updates within 2 s"
+  sleep 0.2
+  assert_contains "$(cat "$TEST_HOME/env.log")" "ssh=ssh -i /k/custom -o BatchMode=yes" "core.sshCommand kept, options appended"
+}
+
+test_hook_core_sshcommand_from_included_file() {
+  hook_ready
+  hook_git_isolate
+  printf '[core]\n\tsshCommand = ssh -i /k/included\n' > "$TEST_HOME/.gitconfig.local"
+  printf '[include]\n\tpath = %s\n' "$TEST_HOME/.gitconfig.local" > "$TEST_HOME/.gitconfig"
+  run_hook
+  hook_calls_wait -- "--check-updates" || fail "no background --check-updates within 2 s"
+  sleep 0.2
+  assert_contains "$(cat "$TEST_HOME/env.log")" "ssh=ssh -i /k/included -o BatchMode=yes" "core.sshCommand from an included file kept"
+}
+
+test_hook_user_git_ssh_command_wins_over_core_sshcommand() {
+  hook_ready
+  hook_git_isolate
+  HOOK_ENV=(GIT_SSH_COMMAND="ssh -p 2222")
+  run_hook
+  hook_calls_wait -- "--check-updates" || fail "no background --check-updates within 2 s"
+  sleep 0.2
+  assert_contains "$(cat "$TEST_HOME/env.log")" "ssh=ssh -p 2222 -o BatchMode=yes" "GIT_SSH_COMMAND wins"
+}
+
+test_hook_default_install_resolved_through_symlink() {
+  hook_ready
+  hook_item_cache
+  mkdir -p "$TEST_HOME/X/shell/zsh" "$TEST_HOME/Y"
+  cp "$HDIR/update-check.zsh" "$TEST_HOME/X/shell/zsh/update-check.zsh"
+  cp "$HDIR/install.stub" "$TEST_HOME/X/install.sh"
+  ln -s "$TEST_HOME/X/shell/zsh/update-check.zsh" "$TEST_HOME/Y/hook.zsh"
+  local out
+  out="$( { sleep 0.3; printf 'y\n'; } | env DOTFILES_UPDATE_TTY=1 zsh -f -c "source '$TEST_HOME/Y/hook.zsh'" 2>&1)"
+  assert_contains "$out" "Update now? [Y/n]" "question"
+  assert_contains "$(cat "$TEST_HOME/calls.log")" "--upgrade" "default install.sh found through the symlink"
+}
+
 test_hook_no_check_when_fresh() {
   hook_ready
   date +%s > "$HCACHE/last-check"
