@@ -187,3 +187,25 @@ test_plugin_diverged_skipped_not_pulled() {
   run_upd --upgrade
   assert_eq "$head" "$(git -C "$p" rev-parse HEAD)" "local commit is still HEAD"
 }
+
+test_plugin_behind_and_other_diverged_both_reported() {
+  git_ready
+  rm -rf "$HOME/.oh-my-zsh"
+  git_pair "$HOME/.oh-my-zsh"
+  local plugins="$HOME/.oh-my-zsh/custom/plugins"
+  local behind="$plugins/zsh-autosuggestions" div="$plugins/zsh-syntax-highlighting"
+  mkdir -p "$plugins"
+  git_pair "$behind"
+  git_pair "$div"
+  push_commits "$behind.pusher" 2
+  push_commits "$div.pusher" 1
+  echo local >> "$div/local.txt"
+  git -C "$div" add -A; git -C "$div" commit -q -m local
+  local bhead dhead; bhead="$(git -C "$behind" rev-parse HEAD)"; dhead="$(git -C "$div" rev-parse HEAD)"
+  run_upd --check-updates
+  assert_contains "$(cat "$CACHE/updates")" "item zsh_plugins zsh-autosuggestions 2 commits (diverged: zsh-syntax-highlighting)" "behind plus diverged"
+  run_upd --upgrade
+  assert_eq "$dhead" "$(git -C "$div" rev-parse HEAD)" "diverged clone untouched"
+  assert_eq "0" "$(git -C "$behind" rev-list --count "HEAD..@{u}")" "behind clone pulled"
+  assert_eq "false" "$([ "$bhead" = "$(git -C "$behind" rev-parse HEAD)" ] && echo true || echo false)" "behind clone moved"
+}
