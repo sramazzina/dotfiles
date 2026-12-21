@@ -120,3 +120,15 @@ test_mcp_secret_missing_in_check_is_missing_not_failure() {
   assert_eq 1 "$RC" "real run exit"
   assert_contains "$OUT" "skipped: mcp context7 (env CONTEXT7_API_KEY unset)" "real run skipped"
 }
+
+test_mcp_absent_in_check_is_missing_not_added() {
+  setup_home
+  run_install --check
+  assert_contains "$OUT" "missing: mcp context7 (not registered: run install.sh)" "context7 missing not registered"
+  assert_contains "$OUT" "missing: mcp serena (not registered: run install.sh)" "serena missing not registered"
+  assert_not_contains "$OUT" "mcp-added:" "no mcp-added in check"
+  # A real run still adds them.
+  run_install
+  assert_contains "$OUT" "mcp-added: context7" "real run adds context7"
+  assert_contains "$OUT" "mcp-added: serena" "real run adds serena"
+}

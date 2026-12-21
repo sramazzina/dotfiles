@@ -205,6 +205,10 @@ register_mcp() {
       fi
       continue
     fi
+    if [ "$CHECK" = 1 ]; then
+      log "missing: mcp $name (not registered: run install.sh)"   # not registered yet: counted as missing, not as a failure
+      continue
+    fi
     if [ "$DRY_RUN" = 0 ]; then
       rc=0
       "${add[@]}" >/dev/null 2>&1 || rc=$?

@@ -102,7 +102,7 @@ Backups go to `~/.dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relat
 | Status | Meaning |
 |---|---|
 | `ok` | Matches the repo. |
-| `missing` | Not installed or not linked. Also: the package list is unreadable, there is no passwd entry for the user, or the key variable of an MCP server is unset. |
+| `missing` | Not installed or not linked. Also: the package list is unreadable, there is no passwd entry for the user, the key variable of an MCP server is unset, or an MCP server is not registered yet (`missing: mcp <name> (not registered: run install.sh)`). |
 | `drift` | Present but different: `~/.zshrc` is a regular file, the login shell is not zsh, `universe` is disabled, settings keys differ from the fragment, neovim is not the pinned version, apt `nodejs` is installed next to nvm. |
 | `skipped` | Not applicable (for example `apt_universe` on Debian) or not attempted. |
 | `outdated` | A line `outdated: <item> (<old> → <new>)` under an `ok` item: a newer version exists. It is informational: not counted, no effect on the exit code, never printed when the version check fails or says `skip`. It needs network access. |
