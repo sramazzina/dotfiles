@@ -1,6 +1,6 @@
 # Architect/worker roles for every harness — design
 
-Issue: #33. Status: draft, waiting for approval.
+Issue: #33. Status: draft, builder check done, waiting for user approval.
 
 Origin of each decision: **[user]** = decided by the user; **[call]** = proposed by the designer, open to correction. Facts marked **[spike]** were observed on opencode 2.6.6 on 2026-12-21; **[docs]** were only read.
 
@@ -73,11 +73,13 @@ In `dev-tools.md`, Claude tool names (`Read`, `Grep`, `Edit`) become "built-in r
 install.sh --enable-opencode <dir> --architect <provider/model> --worker <provider/model> [--lang <lang>]... [--dry-run]
 ```
 
-- The first run needs both models. A later run without `--architect` or `--worker` keeps the value already in the file, so re-applying after a permission change is `--enable-opencode <dir>`. Languages work the same way: no `--lang` keeps the current ones. [call]
+- The first run needs both models. A later run without `--architect` or `--worker` keeps the value already in the file, so re-applying after a permission change is `--enable-opencode <dir>`. Languages work the same way: no `--lang` keeps the current ones; one or more `--lang` replace the whole list. [call]
 - A model value has the form `provider/model`, where the model part may contain `/`, with an optional `#variant`. Anything else exits 2.
 - If `opencode` is installed and does not list the model, print a warning and continue: a provider such as the Spark may not be reachable yet. [call]
 - It excludes `--enable-dev`, `--only`, `--check`, `--check-updates` and `--upgrade`. The two enable commands are independent: a project can have either or both.
 - It always includes the dev profile, because opencode is used for coding. [call]
+- Two preconditions, checked before writing; if one fails, stop with an error that names the fix. The global opencode link to `AGENTS.md` exists (otherwise the universal rules would silently not load), and every referenced rule file exists under `~/.dotfiles` (that clone may be older than the one running the command). [call]
+- If `CONTEXT7_API_KEY` is unset, print a warning and continue.
 - Output uses the installer's existing summary lines, then a reminder to restart opencode (`opencode service restart`).
 
 ### 5.2 File and git
@@ -87,7 +89,7 @@ The command writes `<dir>/.opencode/opencode.json`. opencode loads it with no wr
 - `.opencode/opencode.json` and `.superpowers/` go into the repo-local `info/exclude`, unless already ignored. Superpowers writes working files into the second one [spike].
 - If git already tracks `.opencode/opencode.json`, stop with an error and change nothing: it belongs to the project.
 - Merge, do not overwrite: the installer owns the keys in 5.3 and keeps every other key. In `instructions` and `plugins` it owns only its own entries (paths under `~/.dotfiles/`; the superpowers entry).
-- Invalid JSON: report the failure and leave the file untouched. Replace an existing file through the same backup mechanism as the other managed files.
+- Invalid JSON: report the failure and leave the file untouched. Copy an existing file to the backup directory only when its content changes, as `merge_settings` does (`copy_to_backup`).
 
 ### 5.3 Managed content
 
@@ -95,7 +97,7 @@ The command writes `<dir>/.opencode/opencode.json`. opencode loads it with no wr
 - `model`: the architect's model, so that built-in agents without their own model do not fall back to an unknown one.
 - `instructions`: `agents/shared/roles.md`, `agents/opencode/binding.md`, `profiles/dev.md`, `agents/shared/dev-tools.md` and one `languages/<lang>.md` per language, all as `~/.dotfiles/...` paths. `AGENTS.md` is not listed: the existing global link loads it. opencode expands `~/` here and concatenates `instructions` from all sources [spike].
 - `plugins`: superpowers from its git repository, pinned to a tag kept in one place in this repo. 7.0.2 is the version tested. [call]
-- `mcp.servers`: generated from `mcp/servers.json`. `http` becomes `remote`, `stdio` becomes `local`. Header values are written as `{env:NAME}`, never as the secret. Serena gets an `agents.opencode` override with a non-Claude context.
+- `mcp.servers`: generated from `mcp/servers.json`. `http` becomes `remote`, `stdio` becomes `local`. Header values are written as `{env:NAME}`, never as the secret. Serena gets a new `agents.opencode.args` override in that manifest, with a non-Claude context; the Claude registration reads only `agents.claude` and is not affected.
 - `agents`:
 
 | Agent | Mode | Model | Purpose |
@@ -106,9 +108,11 @@ The command writes `<dir>/.opencode/opencode.json`. opencode loads it with no wr
 | `reviewer` | subagent | architect | final whole-branch review; cannot edit |
 | `title` | built-in | worker | session titles, so no third model is used |
 
+Each managed agent also has a short `system` text that states its role. All agents, subagents included, read the same `instructions`, so without it a worker could take the architect's rules as its own.
+
 The built-in `build` agent stays available: switching to it by hand is the user's way out of the roles for a session. [call]
 
-The static part (agents, permissions, plugin) is a JSON template under `agents/opencode/`; the installer fills in the models, languages and MCP servers.
+The format is the opencode v2 schema used in the spikes: `agents.<name>` with `permissions` as an array of `{action, resource, effect}`. The static part (agents, permissions, plugin) is a JSON template under `agents/opencode/`; the installer fills in the models, languages and MCP servers.
 
 ## 6. Permissions
 
@@ -122,7 +126,15 @@ opencode applies the **last** matching rule, and agent rules come after top-leve
 
 Why shell needs rules: in the spikes a blocked architect wrote the file through the shell. Why ask and not deny: test commands differ per project, and a denied architect cannot verify the worker's result; the user sees the command and decides. Known limit: a listed command can still write through its own options (`git log --output=...`). This is friction for normal cases, not a sandbox.
 
-`reviewer` has the same shell rules, no edits at all and no subagents.
+Rule order for shell: `*` ask, then the allowed commands, then ask for redirections and substitutions, then the policy block.
+
+The other managed agents (the policy block always follows): [call]
+
+| Agent | edit | shell | subagent |
+|---|---|---|---|
+| `general` | allow | allow | deny |
+| `explore` | deny | as the architect | deny |
+| `reviewer` | deny | as the architect | deny |
 
 ### 6.2 Policy for all managed agents
 
@@ -140,6 +152,7 @@ Patterns match command text, so a push hidden in `bash -c` or behind unusual opt
 
 Automated, in the existing suite, with temporary homes and no network:
 - `roles.md` and `dev-tools.md` name no Claude model; every rule of the current routing section is present; rule numbers stay unique; import and `instructions` targets exist.
+- The existing assertions in `tests/test_rules.sh` that look for the moved text (model routing, Rule 15, the Rule 6 note) are updated to the new files, not dropped. The review compares the text Claude Code loads before and after the move: only the role names and the built-in tool names may differ.
 - Command: first run, re-run that keeps models and languages, model change, foreign keys preserved, tracked file refused, invalid JSON untouched, exclude entries, `--dry-run` writes nothing, invalid flags and models exit 2.
 - Generated file: each agent has the right model; the policy block comes last in every managed agent; no secret value appears even when `CONTEXT7_API_KEY` is set.
 
@@ -151,11 +164,13 @@ Manual, on real opencode, before the PR (not covered by the spikes):
 5. The permission patterns give the expected result on a table of real commands, compound ones included.
 6. A project that is not enabled behaves as today.
 
+`~/.dotfiles` is a separate clone on `main` and is the live configuration, so these tests must not switch its branch. They run with a temporary `HOME` whose `.dotfiles` points to the work clone, and with the opencode credentials made available there without copying them into the repo.
+
 If 2 or 3 fails, stop and return to the user: the design depends on them.
 
 ## 8. Pilot and success measures
 
-Pilot: this repository, on one small real issue: no customer code, and a fast test suite. [call] The user picks the model pair at that point.
+Pilot, after the merge and the update of `~/.dotfiles`: this repository, on one small real issue: no customer code, and a fast test suite. [call] The user picks the model pair at that point.
 
 Success:
 - The issue goes from design to PR in opencode with no Claude model involved.
