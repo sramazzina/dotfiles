@@ -48,3 +48,106 @@ test_serena_override_is_not_claude_context() {
   assert_contains "$args" "--project-from-cwd" "project flag"
   assert_not_contains "$args" "claude-code" "context"
 }
+
+# --- Effect of the rules, computed from the rendered file --------------------------------------
+# A small model of opencode's matching, proven live on 2.6.6 (agents/opencode/NOTES.md, "Verified on 2.6.6"):
+# the last matching rule wins; `*` matches any text; a trailing " *" also matches the bare command; with no
+# matching rule the call runs without a dialog (the worker's shell and edits). The agent's list is the
+# top-level `permissions` followed by the agent's own. Expected values come from the spec (section 6) and
+# the permission table of the NOTES, never from the template.
+
+render_rules() {
+  # shellcheck disable=SC1091 # the library is found at run time through REPO_ROOT
+  source "$REPO_ROOT/lib/opencode.sh"
+  RENDERED="$(opencode_render vendor/architect vendor/worker)"
+}
+
+# effect <agent> <action> <resource>: allow, ask or deny. opencode judges the parts of a compound command
+# one by one (observed: `pwd && ls` runs without a dialog; `git status; git push origin feature` asks), so
+# the parts are evaluated and the strictest result is the effect.
+effect() {
+  jq -r --arg ag "$1" --arg ac "$2" --arg r "$3" '
+    def esc: gsub("(?<c>[.+?^${}()|\\[\\]\\\\])"; "\\" + .c);
+    def rx: (if endswith(" *") then (.[:-2] | split("*") | map(esc) | join(".*")) + "( .*)?"
+             else split("*") | map(esc) | join(".*") end) | "^(" + . + ")$";
+    def fits($pattern; $text): $text | test($pattern | rx; "s");
+    def rank: {allow: 0, ask: 1, deny: 2}[.];
+    . as $doc
+    | def one($res): ($doc.permissions + $doc.agents[$ag].permissions
+        | map(select(fits(.action; $ac) and fits(.resource; $res))) | last | .effect) // "allow";
+    [$r | splits("\\s*(&&|;)\\s*")] | map(one(.)) | max_by(rank)' <<<"$RENDERED"
+}
+
+# expect_effects <agent> <action> <expected> <resource>...
+expect_effects() {
+  local agent="$1" action="$2" want="$3" res got
+  shift 3
+  for res in "$@"; do
+    got="$(effect "$agent" "$action" "$res")"
+    [ "$got" = "$want" ] || fail "$agent $action '$res': expected $want, got $got" || return 1
+  done
+}
+
+# The NOTES table: shell, architect.
+test_effect_architect_shell() {
+  render_rules
+  expect_effects architect shell allow 'git status' 'git log --oneline -3' 'gh issue view 1' 'pwd' 'ls -la' 'pwd && ls'
+  # shellcheck disable=SC2016 # the commands are literal text
+  expect_effects architect shell ask './run-tests.sh' 'touch a.sh' 'ls && touch a.sh' 'echo x > a.sh' 'cat a > b' 'git log `id`' \
+    'cat $(id)' 'git push origin feature' 'git -C . push' 'gh pr merge 1' 'gh api repos/x/y' 'git status && gh api repos/x/y' \
+    'git status; git push origin feature' 'mvn deploy' 'docker push img' 'git branch -D x' 'gh pr close 1'
+  expect_effects architect shell deny 'git push --force origin main' 'git push origin main -f' 'git push origin +main' \
+    'git push --force origin master' 'gh repo delete x/y'
+}
+
+# The read-only agents: the shell of the architect, and no push at all (spec 6.1, 6.2).
+test_effect_read_only_agents_shell() {
+  render_rules
+  local a
+  for a in explore reviewer; do
+    expect_effects "$a" shell allow 'git status' 'git log --oneline -3' 'gh issue view 1' 'pwd'
+    # shellcheck disable=SC2016 # the commands are literal text
+    expect_effects "$a" shell ask './run-tests.sh' 'touch a.sh' 'echo x > a.sh' 'cat a > b' 'git log `id`' 'cat $(id)' \
+      'gh pr merge 1' 'gh api repos/x/y' 'docker push img' 'mvn deploy'
+    expect_effects "$a" shell deny 'git push origin feature' 'git -C . push' 'git push --force origin main' 'gh repo delete x/y'
+  done
+}
+
+# The worker has no shell limit, but the policy still reaches it.
+test_effect_worker_shell() {
+  render_rules
+  expect_effects general shell allow 'touch a.sh' './run-tests.sh' 'git status' 'echo x > a.sh'
+  expect_effects general shell ask 'docker push img' 'mvn deploy' 'gh pr merge 1' 'gh api repos/x/y'
+  expect_effects general shell deny 'git push origin feature' 'git -C . push' 'gh repo delete x/y' 'git push --force origin main'
+}
+
+test_effect_edit() {
+  render_rules
+  expect_effects architect edit deny src/a.sh
+  expect_effects architect edit allow docs/x.md notes.md sub/dir/y.md
+  expect_effects explore edit deny src/a.sh docs/x.md
+  expect_effects reviewer edit deny src/a.sh docs/x.md
+  expect_effects general edit allow src/a.sh docs/x.md
+}
+
+test_effect_subagent() {
+  render_rules
+  expect_effects architect subagent allow general explore reviewer
+  expect_effects architect subagent deny build other
+  expect_effects general subagent deny general explore reviewer
+  expect_effects explore subagent deny general reviewer
+  expect_effects reviewer subagent deny general explore
+}
+
+test_effect_serena_tools() {
+  render_rules
+  local a
+  for a in architect explore reviewer; do
+    expect_effects "$a" serena_replace_content deny '*'
+    expect_effects "$a" serena_query_project deny '*'
+    expect_effects "$a" serena_find_symbol allow '*'
+    expect_effects "$a" serena_get_symbols_overview allow '*'
+  done
+  expect_effects general serena_replace_content allow '*'
+  expect_effects general serena_find_symbol allow '*'
+}

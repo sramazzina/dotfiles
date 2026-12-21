@@ -358,3 +358,132 @@ test_enable_opencode_wrong_container_type_untouched() {
     assert_eq "$excl" "$(cat "$P/.git/info/exclude")" "exclude untouched for $content"
   done
 }
+
+# A relative project path must not make the backup leave the backup directory (the ".." parts cancel it).
+test_enable_opencode_relative_path_backs_up_inside_the_backup_dir() {
+  setup_opencode
+  local w="$TEST_HOME/work" decoy="$TEST_HOME/proj/.opencode" old copy
+  mkdir -p "$w/x/y" "$decoy"; git init -q "$w/proj"
+  printf '{"decoy":true}\n' > "$decoy/opencode.json"
+  cd "$w/x/y"
+  run_install --enable-opencode ../../proj --architect "$A" --worker "$W"
+  old="$(cat "$w/proj/.opencode/opencode.json")"
+  run_install --enable-opencode ../../proj --architect other/x
+  assert_eq 0 "$RC" "rc"
+  assert_eq '{"decoy":true}' "$(jq -c . "$decoy/opencode.json")" "the unrelated file is unchanged"
+  assert_contains "$OUT" "changed: $w/proj/.opencode/opencode.json" "absolute path in the message"
+  copy="$(printf '%s\n' "$OUT" | sed -n "s|^backed-up: $w/proj/.opencode/opencode.json -> ||p")"
+  case "$copy" in "$HOME"/.dotfiles-backups/*) ;; *) fail "backup outside the backup dir: $copy" ;; esac
+  assert_eq "$old" "$(cat "$copy")" "the backup holds the old content"
+  assert_eq other/x "$(jq -r .agents.architect.model "$w/proj/.opencode/opencode.json")" "the right file changed"
+}
+
+# Only the dotfiles AGENTS.md carries the universal rules; another file at that path means they never load.
+test_enable_opencode_foreign_agents_file_stops() {
+  setup_opencode
+  local link="$HOME/.config/opencode/AGENTS.md" before
+  rm "$link"; printf 'my own rules\n' > "$link"
+  before="$(cat "$P/.git/info/exclude")"
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "failed: opencode rules (~/.config/opencode/AGENTS.md is not the dotfiles AGENTS.md; run install.sh --only agents)" "message"
+  [ ! -e "$P/.opencode" ] || fail "nothing written"
+  assert_eq "$before" "$(cat "$P/.git/info/exclude")" "exclude untouched"
+  # a copy with the same content is accepted
+  rm "$link"; cp "$REPO_ROOT/AGENTS.md" "$link"
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 0 "$RC" "rc for a copy of the file"
+}
+
+# A symlink that is not tracked may point at a tracked file: the personal models must not go into it.
+test_enable_opencode_symlink_to_tracked_file_refused() {
+  setup_opencode
+  mkdir -p "$P/.opencode" "$P/shared"
+  printf '{"theme":"x"}\n' > "$P/shared/oc.json"
+  git -C "$P" add shared/oc.json
+  ln -s ../shared/oc.json "$CFG"
+  local before; before="$(cat "$P/shared/oc.json")"
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "failed: $CFG (tracked by git)" "message"
+  assert_eq "$before" "$(cat "$P/shared/oc.json")" "tracked target untouched"
+}
+
+test_enable_opencode_tracked_file_refused_in_subdirectory() {
+  setup_opencode
+  local app="$P/sub/app"
+  mkdir -p "$app/.opencode"
+  printf '{"theme":"x"}\n' > "$app/.opencode/opencode.json"
+  git -C "$P" add -f sub/app/.opencode/opencode.json
+  run_install --enable-opencode "$app" --architect "$A" --worker "$W"
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "failed: $app/.opencode/opencode.json (tracked by git)" "message"
+  assert_eq '{"theme":"x"}' "$(cat "$app/.opencode/opencode.json")" "file untouched"
+}
+
+test_enable_opencode_git_worktree_stays_clean() {
+  setup_opencode
+  git -C "$P" -c user.name=t -c user.email=t@t commit -q --allow-empty -m init
+  git -C "$P" worktree add -q "$TEST_HOME/wt" -b wt
+  run_install --enable-opencode "$TEST_HOME/wt" --architect "$A" --worker "$W"
+  assert_eq 0 "$RC" "rc"
+  [ -f "$TEST_HOME/wt/.opencode/opencode.json" ] || fail "file written in the worktree"
+  mkdir -p "$TEST_HOME/wt/.superpowers"; : > "$TEST_HOME/wt/.superpowers/note"
+  assert_eq "" "$(git -C "$TEST_HOME/wt" status --porcelain)" "git status of the worktree"
+}
+
+test_enable_opencode_project_gitignore_already_ignores_it() {
+  setup_opencode
+  printf '.opencode/\n.superpowers/\n' > "$P/.gitignore"
+  git -C "$P" add .gitignore
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 0 "$RC" "rc"
+  assert_contains "$OUT" "unchanged: ignore (**/.opencode/opencode.json already ignored)" "no exclude line needed"
+  assert_not_contains "$OUT" "appended" "exclude untouched"
+  assert_eq "" "$(git -C "$P" status --porcelain | grep -v '^A  .gitignore')" "git status"
+}
+
+# opencode reads the provider list from the project's own config, so the model check runs there.
+test_enable_opencode_models_runs_in_the_project_dir() {
+  setup_opencode
+  # shellcheck disable=SC2016 # the stub's source is literal text
+  printf '#!/usr/bin/env bash\n[ "$1" = models ] && pwd > "%s/models.cwd" && printf "%%s\\n" "%s" "%s"\nexit 0\n' "$TEST_HOME" "$A" "$W" > "$TEST_HOME/bin/opencode"
+  mkdir "$TEST_HOME/elsewhere"; cd "$TEST_HOME/elsewhere"
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 0 "$RC" "rc"
+  assert_eq "$P" "$(cat "$TEST_HOME/models.cwd")" "directory of opencode models"
+}
+
+# The rules come from ~/.dotfiles, never from the clone that runs the command.
+test_enable_opencode_installed_copy_may_differ_from_the_running_clone() {
+  setup_opencode
+  rm "$HOME/.dotfiles" "$HOME/.config/opencode/AGENTS.md"
+  mkdir "$HOME/.dotfiles"
+  cp -r "$REPO_ROOT/agents" "$REPO_ROOT/profiles" "$REPO_ROOT/languages" "$REPO_ROOT/AGENTS.md" "$HOME/.dotfiles/"
+  printf '\nan installed-only line\n' >> "$HOME/.dotfiles/AGENTS.md"
+  ln -s "$HOME/.dotfiles/AGENTS.md" "$HOME/.config/opencode/AGENTS.md"
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 0 "$RC" "rc"
+  [ -f "$CFG" ] || fail "file written"
+}
+
+test_enable_opencode_stale_anchor_reports_agents_md_once() {
+  setup_opencode
+  rm "$HOME/.dotfiles"; mkdir -p "$HOME/.dotfiles"
+  run_install --enable-opencode "$P" --architect "$A" --worker "$W"
+  assert_eq 1 "$RC" "rc"
+  assert_contains "$OUT" "failed: ~/.dotfiles/AGENTS.md missing (update ~/.dotfiles)" "message"
+  assert_not_contains "$OUT" "is not the dotfiles AGENTS.md" "no misleading second message"
+}
+
+# An exported CDPATH makes `cd proj` enter another directory and print its path.
+test_enable_opencode_relative_path_ignores_cdpath() {
+  setup_opencode
+  mkdir -p "$TEST_HOME/cwd" "$TEST_HOME/other/proj"
+  git init -q "$TEST_HOME/cwd/proj"
+  cd "$TEST_HOME/cwd"
+  CDPATH="$TEST_HOME/other" run_install --enable-opencode proj --architect "$A" --worker "$W"
+  assert_eq 0 "$RC" "rc"
+  [ -f "$TEST_HOME/cwd/proj/.opencode/opencode.json" ] || fail "written in the named project"
+  [ ! -e "$TEST_HOME/other/proj/.opencode" ] || fail "the decoy directory got a file"
+}

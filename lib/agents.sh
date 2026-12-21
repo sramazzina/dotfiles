@@ -251,7 +251,6 @@ rewrite_legacy_imports() {
   log "changed: $file (legacy imports)"
 }
 
-# Opt one project into the dev profile: CLAUDE.local.md imports + repo-local git exclude. Never commits.
 # Exit 2 unless every language in LANGS has a file under languages/.
 require_langs() {
   local f lang available=""
@@ -291,6 +290,7 @@ exclude_locally() {
   fi
 }
 
+# Opt one project into the dev profile: CLAUDE.local.md imports + repo-local git exclude. Never commits.
 enable_dev() {
   local dir="$1" file lang seen=""
   if [ ! -d "$dir" ]; then

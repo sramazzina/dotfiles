@@ -66,12 +66,14 @@ opencode_merge() {
 enable_opencode() {
   local dir="$1" cfg target cur="{}" architect="$ARCHITECT_MODEL" worker="$WORKER_MODEL"
   local managed merged tmp mode m name var rule oc_link shown
-  cfg="$dir/.opencode/opencode.json"
-  target="$cfg"
   if [ ! -d "$dir" ]; then
     echo "not a directory: $dir" >&2
     exit 2
   fi
+  # Absolute: copy_to_backup joins the path to the backup directory, and ".." parts would leave it.
+  dir="$(CDPATH='' cd -- "$dir" && pwd)"
+  cfg="$dir/.opencode/opencode.json"
+  target="$cfg"
   require_langs
   [ -z "$architect" ] || require_model "$architect"
   [ -z "$worker" ] || require_model "$worker"
@@ -93,6 +95,11 @@ enable_opencode() {
       return 0
     fi
     target="$(readlink -f "$cfg")"
+    if git -C "$dir" ls-files --error-unmatch -- "$target" >/dev/null 2>&1; then
+      log "failed: $cfg (tracked by git)"
+      FAILED=1
+      return 0
+    fi
   fi
   if [ -e "$target" ]; then
     if ! jq -e 'type == "object"' "$target" >/dev/null 2>&1; then
@@ -130,6 +137,12 @@ enable_opencode() {
   if [ ! -e "$oc_link" ]; then
     log "failed: opencode rules ($shown missing; run install.sh --only agents)"
     FAILED=1
+  elif [ ! -f "$HOME/.dotfiles/AGENTS.md" ]; then
+    log "failed: ~/.dotfiles/AGENTS.md missing (update ~/.dotfiles)"
+    FAILED=1
+  elif ! cmp -s "$oc_link" "$HOME/.dotfiles/AGENTS.md"; then
+    log "failed: opencode rules ($shown is not the dotfiles AGENTS.md; run install.sh --only agents)"
+    FAILED=1
   fi
   while IFS= read -r rule; do
     if [ ! -f "$HOME/${rule:2}" ]; then
@@ -147,7 +160,7 @@ enable_opencode() {
   fi
 
   # Warnings: neither stops the command.
-  if [ "$DRY_RUN" = 0 ] && have opencode && m="$(timeout 20 opencode models 2>/dev/null)"; then
+  if [ "$DRY_RUN" = 0 ] && have opencode && m="$(cd "$dir" && timeout 20 opencode models 2>/dev/null)"; then
     while IFS= read -r name; do
       grep -qxF -- "${name%%#*}" <<<"$m" || log "skipped: model check ($name not listed by opencode)"
     done < <(printf '%s\n' "$architect" "$worker" | sort -u)

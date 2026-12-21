@@ -306,7 +306,7 @@ opencode service restart                         # load the new configuration
 
 - The first run needs both models. A later run without `--architect` or `--worker` keeps the value in the file, so after a pull that changes the permissions you re-apply with `install.sh --enable-opencode <dir>`. `--lang` works the same way: none keeps the current languages, and one or more replace the whole list.
 - A model has the form `provider/model`, where the model part may contain `/`, with an optional `#variant`. Anything else exits with code 2.
-- The command refuses to write (`failed:` line, exit code 1) when the global link `~/.config/opencode/AGENTS.md` is missing (run `install.sh --only agents`) or when a rule file it lists is missing under `~/.dotfiles` (update that clone).
+- The command refuses to write (`failed:` line, exit code 1) when the global file `~/.config/opencode/AGENTS.md` is missing or is not the dotfiles `AGENTS.md` (run `install.sh --only agents`) or when a rule file it lists is missing under `~/.dotfiles` (update that clone).
 
 ### What it writes
 
@@ -338,7 +338,8 @@ Summary lines: `created:`, `changed:` or `unchanged:` for the file, `appended:` 
 
 - The keys must be in the environment of the opencode process: the provider key (for example `OPENROUTER_API_KEY`) and `CONTEXT7_API_KEY`. Without the provider key a session can start on another provider's model. A terminal started by a tool such as `hc` does not inherit your shell environment: pass the keys explicitly.
 - opencode reads the file at start. After every change run `opencode service restart` (or restart your own opencode sessions).
-- Run the command again after you change a model, a language, or after a `git pull` of this repository changes the permissions or the rule files.
+- The text of a rule file is live: after a `git pull` that only edits the text of a rule file, a restart is enough. Run the command again after you change a model or a language, and after a `git pull` that changes the permissions, the agents, the MCP servers or the list of rule files.
+- A git worktree does not contain the generated file: git does not track it. In a new worktree opencode behaves as in a project that is not enabled (agent `build`, your default model). Before you start opencode there, run the command for the worktree with both models, or copy `.opencode/opencode.json` into it.
 
 ### Permissions
 
@@ -361,7 +362,9 @@ Any `provider/model` fits either role. A model on the DGX Spark, for example, ne
 
 ### How to disable it
 
-Delete `<dir>/.opencode/opencode.json` and restart opencode. The two exclude entries can stay. If the file also holds keys of your own, delete only the keys listed in "What it writes".
+If the file holds only what the command wrote, delete `<dir>/.opencode/opencode.json` and restart opencode. The two exclude entries can stay.
+
+If the file also has content of your own, remove only the managed entries: `default_agent`, `model` and `permissions`; the agents `architect`, `general`, `explore`, `reviewer` and `title` inside `agents`; the servers `context7` and `serena` inside `mcp.servers`; the `~/.dotfiles/...` entries of `instructions`; and the superpowers entry of `plugins`. Your own agents and servers in `agents` and `mcp.servers` stay. An edit inside a managed agent (for example an extra allow rule for a test command) is replaced on every run of the command.
 
 ## Migrate an existing machine to `~/.dotfiles`
 
