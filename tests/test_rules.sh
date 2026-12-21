@@ -1,4 +1,5 @@
-LAYERS="AGENTS.md profiles/dev.md agents/claude/dev.md"
+LAYERS="AGENTS.md profiles/dev.md agents/shared/dev-tools.md"
+SHARED="agents/shared/roles.md agents/shared/dev-tools.md"
 NEUTRAL="AGENTS.md profiles/dev.md languages/*.md"
 
 test_rule_numbers_unique() {
@@ -70,8 +71,8 @@ test_dev_profile_check_present() {
 
 test_workflow_skills_are_always_obligations() {
   cd "$REPO_ROOT"
-  grep -qE 'ALWAYS.*superpowers:brainstorming' agents/claude/CLAUDE.md || fail "ALWAYS brainstorming"
-  grep -qE 'ALWAYS.*superpowers:writing-plans' agents/claude/CLAUDE.md || fail "ALWAYS writing-plans"
+  grep -qE 'ALWAYS.*superpowers:brainstorming' agents/shared/roles.md || fail "ALWAYS brainstorming"
+  grep -qE 'ALWAYS.*superpowers:writing-plans' agents/shared/roles.md || fail "ALWAYS writing-plans"
 }
 
 test_rule9_is_operational() {
@@ -91,16 +92,40 @@ test_rule3_scopes_improvements_to_changed_code() {
   assert_contains "$body" 'Match existing style' "rule 3 keeps style sentence"
 }
 
-test_model_routing_single_section() {
+test_shared_files_name_no_model_or_harness() {
   cd "$REPO_ROOT"
-  assert_eq "1" "$(grep -c '^# Model routing' agents/claude/CLAUDE.md)" "one model routing heading"
-  local body
-  body="$(awk '/^# Model routing/{f=1;next} f&&/^# /{exit} f' agents/claude/CLAUDE.md)"
-  assert_contains "$body" 'Opus 5.5' "names current Opus"
-  assert_contains "$body" 'code review' "code review delegated"
-  assert_contains "$body" 'web research' "web research delegated"
-  assert_contains "$body" 'judges their findings' "Opus judges findings"
-  assert_contains "$body" 'ask the user first' "escalation asks the user"
+  ls $SHARED >/dev/null || fail "shared files missing"
+  if grep -niE 'opus|sonnet|claude|opencode|CLAUDE_CODE_' $SHARED; then fail "harness term in shared file"; fi
+}
+
+test_roles_keep_every_routing_rule() {
+  cd "$REPO_ROOT"
+  local body; body="$(cat agents/shared/roles.md)"
+  assert_eq "1" "$(grep -c '^# Model routing' agents/shared/roles.md)" "one routing heading"
+  local s
+  for s in 'architect' 'worker' 'code review' 'web research' 'judges their findings' 'final whole-branch review' \
+           'no production or test code' 'ask the user first' 'standing approval'; do
+    assert_contains "$body" "$s" "roles.md rule"
+  done
+}
+
+test_claude_binding() {
+  cd "$REPO_ROOT"
+  local body; body="$(cat agents/claude/CLAUDE.md)"
+  assert_contains "$body" '@~/.dotfiles/agents/shared/roles.md' "imports roles"
+  assert_contains "$body" 'Opus 5.5' "architect model"
+  assert_contains "$body" 'model: "sonnet"' "worker model"
+  assert_contains "$body" 'model: "opus"' "final review model"
+  assert_contains "$body" 'CLAUDE_CODE_SUBAGENT_MODEL=sonnet' "fallback"
+  assert_contains "$(cat agents/claude/dev.md)" '@~/.dotfiles/agents/shared/dev-tools.md' "dev imports tools"
+}
+
+test_opencode_binding() {
+  cd "$REPO_ROOT"
+  local body s; body="$(cat agents/opencode/binding.md)"
+  for s in '`architect`' '`general`' '`explore`' '`reviewer`' 'general-purpose' 'Never pass `model`'; do
+    assert_contains "$body" "$s" "binding"
+  done
 }
 
 test_dev_profile_check_mentions_lang() {

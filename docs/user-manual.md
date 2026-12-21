@@ -34,6 +34,7 @@ install.sh [--only agents|env] [--check] [--dry-run]
 install.sh --check-updates
 install.sh --upgrade
 install.sh --enable-dev <dir> [--lang <lang>]... [--dry-run]
+install.sh --enable-opencode <dir> --architect <provider/model> --worker <provider/model> [--lang <lang>]... [--dry-run]
 install.sh --help
 ```
 
@@ -47,14 +48,19 @@ install.sh --help
 | `--check-updates` | Looks for newer versions of the installed components and writes the update cache. Never changes a tool. Prints `outdated:`, `skipped:`, `unknown:` and `note:` lines and ends with `updates: N available`. |
 | `--upgrade` | Upgrades every outdated component and the dotfiles checkout, then prints the notices. Prints `upgraded:`, `skipped:`, `unknown:`, `failed:`, `pulled:` and `note:` lines. |
 | `--enable-dev <dir>` | Enables the dev profile in one project (see "Enable the dev profile"). |
-| `--lang <lang>` | With `--enable-dev`: also imports `languages/<lang>.md`. Repeatable. |
+| `--lang <lang>` | With `--enable-dev`: also imports `languages/<lang>.md`. Repeatable. With `--enable-opencode`: lists the language file in `instructions`; repeatable. |
+| `--enable-opencode <dir>` | Writes the architect/worker configuration of opencode for one project (see "Architect and worker roles in opencode"). |
+| `--architect <provider/model>` | With `--enable-opencode`: model of the main agent (and of the final reviewer). |
+| `--worker <provider/model>` | With `--enable-opencode`: model of the worker agents and of the session titles. |
 | `--help`, `-h` | Prints the usage and exits 0. |
 
 Combinations:
 
 - `--check-updates` and `--upgrade` exclude each other and every other option (`--only`, `--check`, `--dry-run`, `--enable-dev`, `--lang`). Repeating the same flag is fine.
 - `--enable-dev` cannot be combined with `--only` or `--check`.
-- `--lang` needs `--enable-dev`.
+- `--enable-opencode` cannot be combined with `--enable-dev`, `--only`, `--check`, `--check-updates` or `--upgrade`. The two enable commands are independent: a project can have either or both.
+- `--architect` and `--worker` need `--enable-opencode`.
+- `--lang` needs `--enable-dev` or `--enable-opencode`.
 - `--only` accepts only `agents` or `env`.
 
 Exit codes:
@@ -63,7 +69,7 @@ Exit codes:
 |---|---|
 | `0` | Success (with `--check`: aligned). `--check-updates` exits 0, also when a look failed; it exits 2 only on an unsupported platform. |
 | `1` | A `failed:` line; a missing `jq` or `claude`; a skipped MCP or settings step; with `--check`, a machine that is not aligned. |
-| `2` | Usage error (any invalid combination, a missing or empty option argument, an unknown language) or an `env` platform refusal. |
+| `2` | Usage error (any invalid combination, a missing or empty option argument, an unknown language, a model that is not `provider/model[#variant]`, a directory that does not exist, a first `--enable-opencode` run without both models) or an `env` platform refusal. |
 
 A failing `env` step is reported and the other steps still run; the run ends with exit code 1.
 
@@ -78,13 +84,13 @@ Every action prints one line. In `--dry-run` each line is prefixed `DRY-RUN `.
 | Prefix | Meaning |
 |---|---|
 | `linked:` / `unchanged:` | Symlink created / already correct. `unchanged:` also covers settings and ignore entries. |
-| `created:` / `appended:` | `--enable-dev`: `CLAUDE.local.md` created / import (or git exclude entry) appended. |
+| `created:` / `appended:` | `--enable-dev`: `CLAUDE.local.md` created / import (or git exclude entry) appended. `--enable-opencode`: `.opencode/opencode.json` created / git exclude entry appended. |
 | `backed-up:` | An existing file was moved (for `settings.json`: copied) to the backup directory. |
 | `changed:` / `seeded:` | Enforced settings key changed / seeded key added. `changed: <item>` also marks an applied `env` step. |
 | `mcp-added:` / `mcp-ok:` / `drift:` | MCP server registered / matches the manifest / differs (left alone). |
 | `missing:` | A prerequisite was not found. |
 | `stale:` | A link into this clone whose source is gone (reported, never deleted). |
-| `skipped: <what>` | Step not attempted (for example `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`). `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)`. |
+| `skipped: <what>` | Step not attempted (for example `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`). `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)`. `--enable-opencode` may print `skipped: model check (<model> not listed by opencode)` and `skipped: mcp context7 key (env CONTEXT7_API_KEY unset)`. |
 | `failed: <what>` | Hard failure (for example `failed: link <target>`, `failed: mcp (invalid manifest)`). |
 
 Backups go to `~/.dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
@@ -277,6 +283,88 @@ The universal rules apply everywhere. The development layer is opt-in per projec
 - Each `--lang <lang>` appends `@~/.dotfiles/languages/<lang>.md` after the dev import, once per language. An unknown name prints `unknown language: <name>` and `available: ...`, exits 2 and writes nothing.
 - Old `@~/.agent-dotfiles/` imports are rewritten to `@~/.dotfiles/`.
 - It never commits. The first Claude session in the project shows a one-time import approval dialog: accept it (declining disables the import for that project).
+
+## Architect and worker roles in opencode
+
+`--enable-opencode` configures one project so that opencode works as architect and workers: the main agent (`architect`) designs and delegates, and worker agents edit the code. Each role has its own model, and any `provider/model` fits either role. Use it to move the work to a cheaper or local model.
+
+```bash
+~/.dotfiles/install.sh --enable-opencode /path/to/project \
+  --architect openrouter/google/gemini-3.5-flash-lite \
+  --worker openrouter/deepseek/deepseek-v4.1-flash \
+  --lang bash                                    # --dry-run supported
+opencode service restart                         # load the new configuration
+```
+
+| Flag | Effect |
+|---|---|
+| `--enable-opencode <dir>` | The project directory. |
+| `--architect <provider/model[#variant]>` | Model of the `architect` and `reviewer` agents, and the top-level `model`. |
+| `--worker <provider/model[#variant]>` | Model of the `general` and `explore` agents and of the `title` agent. |
+| `--lang <lang>` | Language rule file for the project. Repeatable. |
+| `--dry-run` | Prints the summary lines (`DRY-RUN` prefix) and the restart reminder, and writes nothing. |
+
+- The first run needs both models. A later run without `--architect` or `--worker` keeps the value in the file, so after a pull that changes the permissions you re-apply with `install.sh --enable-opencode <dir>`. `--lang` works the same way: none keeps the current languages, and one or more replace the whole list.
+- A model has the form `provider/model`, where the model part may contain `/`, with an optional `#variant`. Anything else exits with code 2.
+- The command refuses to write (`failed:` line, exit code 1) when the global file `~/.config/opencode/AGENTS.md` is missing or is not the dotfiles `AGENTS.md` (run `install.sh --only agents`) or when a rule file it lists is missing under `~/.dotfiles` (update that clone).
+
+### What it writes
+
+- `<dir>/.opencode/opencode.json`, mode 600 when created. opencode loads it with no wrapper and it outranks a committed `opencode.json`.
+- `**/.opencode/opencode.json` and `.superpowers/` in the repo-local `.git/info/exclude` (`appended:` lines), unless already ignored. The command never commits.
+- If git tracks `.opencode/opencode.json`, it prints `failed: ... (tracked by git)` and changes nothing: the file belongs to the project. A file that is not valid JSON is reported and left untouched.
+- The command owns these keys and keeps every other key: `default_agent` (`architect`), `model`, `permissions`, `agents`, `instructions`, `plugins`, `mcp.servers`. In `instructions` it owns only its own `~/.dotfiles/...` entries, and in `plugins` only the superpowers entry. An existing file is copied to the backup directory when its content changes.
+- `instructions`: the role rules (`agents/shared/roles.md`, `agents/opencode/binding.md`), the dev profile, `agents/shared/dev-tools.md` and one `languages/<lang>.md` per language. The global `AGENTS.md` is loaded by the link that `--only agents` creates.
+- `plugins`: superpowers, pinned to a git tag.
+- `mcp.servers`: context7 and serena, generated from `mcp/servers.json`. The context7 key is written as `{env:CONTEXT7_API_KEY}`, never as a value.
+
+| Agent | Mode | Model | Purpose |
+|---|---|---|---|
+| `architect` | primary | architect | Main agent. Starts every session. |
+| `general` | subagent | worker | All worker tasks, including per-task code reviews. |
+| `explore` | subagent | worker | Searches. |
+| `reviewer` | subagent | architect | Final whole-branch review. Cannot edit. |
+| `title` | built-in | worker | Session titles, so that no third model is called. |
+
+Summary lines: `created:`, `changed:` or `unchanged:` for the file, `appended:` for the exclude entries, `backed-up:` when an existing file changed. Two warnings never stop the command: `skipped: model check (<model> not listed by opencode)` (a provider that is not reachable yet, see below) and `skipped: mcp context7 key (env CONTEXT7_API_KEY unset)`. The command ends with a reminder to restart opencode.
+
+### Prerequisites
+
+- opencode with a configured provider.
+- Serena: the generated server command passes `--agent-interface tools`, so the global Serena setting does not matter. A project whose own `.serena/project.yml` sets `agent_interface: REPL` wins over that flag: the agents then get only `serena_repl`, not the symbolic tools. Leave that key empty in projects that you enable.
+- The global link of `install.sh --only agents` (see "Agents").
+
+### Keys, restart and when to run it again
+
+- The keys must be in the environment of the opencode process: the provider key (for example `OPENROUTER_API_KEY`) and `CONTEXT7_API_KEY`. Without the provider key a session can start on another provider's model. A terminal started by a tool such as `hc` does not inherit your shell environment: pass the keys explicitly.
+- opencode reads the file at start. After every change run `opencode service restart` (or restart your own opencode sessions).
+- The text of a rule file is live: after a `git pull` that only edits the text of a rule file, a restart is enough. Run the command again after you change a model or a language, and after a `git pull` that changes the permissions, the agents, the MCP servers or the list of rule files.
+- A git worktree does not contain the generated file: git does not track it. In a new worktree opencode behaves as in a project that is not enabled (agent `build`, your default model). Before you start opencode there, run the command for the worktree with both models, or copy `.opencode/opencode.json` into it.
+
+### Permissions
+
+- `architect` edits only `docs/**` and `*.md`. Every other edit goes to a worker.
+- The shell of `architect`, `explore` and `reviewer` asks by default. Reading commands, git for inspection, branches and commits, and `gh issue` and `gh pr` are allowed for the `architect`; `explore` and `reviewer` are read-only, so for them `git switch`, `git add` and `git commit` ask. A listed command that has a redirection or a command substitution asks again. `general` has no shell limit.
+- Every `git push` of the `architect` asks. The `general`, `explore` and `reviewer` agents have a deny rule for `git push`, also with a leading assignment or `env` (`HUSKY=0 git push`) and with a git option before the subcommand (`git --no-pager push`, `git -c k=v push`, `git -C dir push`). `gh pr merge`, `gh release create|edit|delete|upload`, `gh workflow run`, `gh secret set|delete|remove`, `gh variable set|delete`, `gh api`, `mvn deploy`, `./mvnw deploy` and `docker push` ask for every agent, also with a leading assignment (`FOO=1 gh pr merge 1`). `gh repo delete` and a force push that names `main` or `master` are denied for every agent, also with a leading assignment. A force push of the `architect` with a git option before `push` (`git -C . push --force origin main`) only asks. Not covered: a command behind `sudo`, `command` or `bash -c`; a worker command that starts with a git option and contains ` push` later (`git -C dir commit -m "fix push"`) is denied by mistake. Claude Code is different: its guard script lets a feature-branch push through.
+- The read-only agents (`architect`, `explore`, `reviewer`) have only the read tools of Serena. A Serena write tool, and `query_project`, are denied for them. To explore another codebase with `query_project`, delegate to `general`.
+- The shell rules match the command text. They are friction for normal cases, not a sandbox: a listed command can still write through its own options, and a command hidden in `bash -c` can escape. A worker is not confined to the project directory: it can read files outside it.
+- To work without the roles in a session, switch to the built-in `build` agent by hand (the TUI footer shows `shift+tab agents`). A project that is not enabled has no `architect`: opencode starts on `build`.
+
+### Another provider in a role
+
+Any `provider/model` fits either role. A model on the DGX Spark, for example, needs configuration only: define the provider in your own opencode configuration, then name it in the command, here as the worker. This case is not tested yet (#34):
+
+```bash
+~/.dotfiles/install.sh --enable-opencode /path/to/project --worker <spark-provider>/<model>
+```
+
+`<spark-provider>` is the provider id of your opencode configuration. If opencode does not list the model yet, the command prints the `skipped: model check` warning and writes the file anyway.
+
+### How to disable it
+
+If the file holds only what the command wrote, delete `<dir>/.opencode/opencode.json` and restart opencode. The two exclude entries can stay.
+
+If the file also has content of your own, remove only the managed entries: `default_agent`, `model` and `permissions`; the agents `architect`, `general`, `explore`, `reviewer` and `title` inside `agents`; the servers `context7` and `serena` inside `mcp.servers`; the `~/.dotfiles/...` entries of `instructions`; and the superpowers entry of `plugins`. Your own agents and servers in `agents` and `mcp.servers` stay. An edit inside a managed agent (for example an extra allow rule for a test command) is replaced on every run of the command.
 
 ## Migrate an existing machine to `~/.dotfiles`
 

@@ -251,13 +251,9 @@ rewrite_legacy_imports() {
   log "changed: $file (legacy imports)"
 }
 
-# Opt one project into the dev profile: CLAUDE.local.md imports + repo-local git exclude. Never commits.
-enable_dev() {
-  local dir="$1" file excl lang f available="" seen=""
-  if [ ! -d "$dir" ]; then
-    echo "not a directory: $dir" >&2
-    exit 2
-  fi
+# Exit 2 unless every language in LANGS has a file under languages/.
+require_langs() {
+  local f lang available=""
   for f in "$REPO_ROOT"/languages/*.md; do
     [ -e "$f" ] && available="$available $(basename "$f" .md)"
   done
@@ -268,6 +264,40 @@ enable_dev() {
       exit 2
     fi
   done
+}
+
+# Add <pattern> to the repo-local git exclude of <dir>, unless git already ignores <probe-path>. Honors DRY_RUN.
+# Returns 1 when the exclude file cannot be written.
+exclude_locally() {
+  local dir="$1" pattern="$2" probe="$3" excl
+  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    if git -C "$dir" check-ignore -q "$probe"; then
+      log "unchanged: ignore ($pattern already ignored)"
+    else
+      excl="$(git -C "$dir" rev-parse --git-path info/exclude)"
+      case "$excl" in /*) ;; *) excl="$dir/$excl" ;; esac
+      if [ "$DRY_RUN" = 0 ]; then
+        # shellcheck disable=SC2034 # FAILED is the run-wide flag read by install.sh
+        { mkdir -p "$(dirname "$excl")" \
+          && { [ ! -s "$excl" ] || [ -z "$(tail -c1 "$excl")" ] || printf '\n' >> "$excl"; } \
+          && printf '%s\n' "$pattern" >> "$excl"; } \
+          || { log "failed: $excl (write)"; FAILED=1; return 1; }
+      fi
+      log "appended: $excl"
+    fi
+  else
+    log "skipped: ignore (not a git repo)"
+  fi
+}
+
+# Opt one project into the dev profile: CLAUDE.local.md imports + repo-local git exclude. Never commits.
+enable_dev() {
+  local dir="$1" file lang seen=""
+  if [ ! -d "$dir" ]; then
+    echo "not a directory: $dir" >&2
+    exit 2
+  fi
+  require_langs
   file="$dir/CLAUDE.local.md"
   rewrite_legacy_imports "$file"
   add_import "$file" '@~/.claude/profiles/dev.md'
@@ -277,24 +307,7 @@ enable_dev() {
     add_import "$file" "@~/.dotfiles/languages/$lang.md"
   done
 
-  if git -C "$dir" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
-    if git -C "$dir" check-ignore -q CLAUDE.local.md; then
-      log "unchanged: ignore (CLAUDE.local.md already ignored)"
-    else
-      excl="$(git -C "$dir" rev-parse --git-path info/exclude)"
-      case "$excl" in /*) ;; *) excl="$dir/$excl" ;; esac
-      if [ "$DRY_RUN" = 0 ]; then
-        # shellcheck disable=SC2034 # FAILED is the run-wide flag read by install.sh
-        { mkdir -p "$(dirname "$excl")" \
-          && { [ ! -s "$excl" ] || [ -z "$(tail -c1 "$excl")" ] || printf '\n' >> "$excl"; } \
-          && printf '%s\n' 'CLAUDE.local.md' >> "$excl"; } \
-          || { log "failed: $excl (write)"; FAILED=1; return 0; }
-      fi
-      log "appended: $excl"
-    fi
-  else
-    log "skipped: ignore (not a git repo)"
-  fi
+  exclude_locally "$dir" CLAUDE.local.md CLAUDE.local.md || return 0
 
   [ -e "$HOME/.claude/profiles/dev.md" ] || log "skipped: dev-profile-check (run install.sh first)"
   echo "First session in this project will ask to approve the external import — accept it."

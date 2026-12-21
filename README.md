@@ -36,6 +36,8 @@ install.sh --check                   # read-only alignment report; combinable wi
 install.sh --check-updates           # look for newer versions, write the update cache
 install.sh --upgrade                 # upgrade the outdated components and the dotfiles checkout
 install.sh --enable-dev <dir> [--lang <lang>]...   # dev profile in one project
+install.sh --enable-opencode <dir> --architect <provider/model> --worker <provider/model> [--lang <lang>]...
+                                     # architect and worker models for opencode in one project
 install.sh --help
 ```
 
@@ -65,11 +67,11 @@ The full contract is the header of `lib/updates.sh`. GitHub release tools can us
 
 Rule numbers are global across all layer files, never renumbered; Rule 6 is retired.
 
-| | Neutral | Claude-only |
-|---|---|---|
-| **Universal** (always on): `AGENTS.md`, `agents/claude/CLAUDE.md` | Rules 1, 3, 4, 5, 7, 10, 12; language and tone; documentation format; commit hygiene | Model routing; workflow skills (brainstorming, writing-plans) |
-| **Development** (per-project opt-in): `profiles/dev.md`, `agents/claude/dev.md` | Rules 2, 8, 9, 11, 13, 14, 16; sprints, issues, tests; git and PR rules | Rule 15; subagent-driven plan execution; tools section (context7, Serena); Bash chaining rule |
-| **Language**: `languages/<lang>.md` | Rule content, imported per project via `--enable-dev <dir> --lang <lang>` | None |
+| | Neutral | Shared by Claude Code and opencode | Harness-specific |
+|---|---|---|---|
+| **Universal** (always on): `AGENTS.md`, `agents/shared/roles.md`, `agents/claude/CLAUDE.md`, `agents/opencode/binding.md` (opencode loads `roles.md` and `binding.md` only in projects enabled with `--enable-opencode`) | Rules 1, 3, 4, 5, 7, 10, 12; language and tone; documentation format; commit hygiene | Roles: model routing (architect and worker), workflow skills (brainstorming, writing-plans) | Claude: the role binding (Opus, Sonnet) and the dev profile check. opencode: the binding to its agents, Serena and MCP tool names |
+| **Development** (per-project opt-in): `profiles/dev.md`, `agents/shared/dev-tools.md`, `agents/claude/dev.md` | Rules 2, 8, 9, 11, 13, 14, 16; sprints, issues, tests; git and PR rules | Rule 15; subagent-driven plan execution; tools section (context7, Serena); Bash chaining rule | `agents/claude/dev.md` only imports the two files |
+| **Language**: `languages/<lang>.md` | Rule content, imported per project via `--enable-dev <dir> --lang <lang>` or listed by `--enable-opencode` | None | None |
 
 ## Repo layout
 
@@ -81,10 +83,12 @@ languages/java.md      language rules (imported per project)
 hooks/                 guard-irreversible.sh (PreToolUse hook for Bash)
 skills/                skills (serena-query-project)
 mcp/servers.json       neutral MCP manifest (secrets referenced by env-var name only)
+agents/shared/         rule files shared by Claude Code and opencode (roles.md, dev-tools.md)
 agents/claude/         Claude entry files + settings.fragment.json
-agents/{opencode,pi,goose}/NOTES.md   notes for future adapters
+agents/opencode/       binding.md, config.template.json (per-project roles), NOTES.md
+agents/{pi,goose}/NOTES.md   notes for future adapters
 install.sh             entry point (components, flags)
-lib/                   common.sh, env.sh, agents.sh, github_release.sh, updates.sh
+lib/                   common.sh, env.sh, agents.sh, opencode.sh, github_release.sh, updates.sh
 packages/apt.txt       apt package list
 tools/                 one file per tool (+ install-nvim.sh)
 shell/zsh/             .zshrc, update-check.zsh and oh-my-zsh theme
@@ -134,9 +138,13 @@ This adds the line `@~/.claude/profiles/dev.md` to `<project>/CLAUDE.local.md` (
 
 Universal rules apply with no action. Run `~/.dotfiles/install.sh --enable-dev . [--lang <lang>]...` once in the project. If Claude detects a software project without the dev profile loaded, it says so at session start and offers to run that command, with `--lang` for each language that has a file in `languages/` (never for non-development work).
 
+## Architect and worker roles in opencode
+
+`install.sh --enable-opencode <dir> --architect <provider/model> --worker <provider/model> [--lang <lang>]...` writes `<dir>/.opencode/opencode.json` (git-excluded, never committed). The main agent `architect` designs and delegates, the worker agents `general` and `explore` edit and search, and `reviewer` does the final review. Any `provider/model` fits either role. The file also sets the permissions (the architect edits only `docs/**` and `*.md`, every push asks, workers never push, read-only agents get only Serena's read tools), loads the rule files, superpowers and the MCP servers (keys as `{env:NAME}`), and sets the `title` agent's model so no third model is called. A project without the file is unchanged: opencode starts on `build`. The flags, files, permissions, restart and how to disable it are in the [user manual](docs/user-manual.md#architect-and-worker-roles-in-opencode); the checked facts are in `agents/opencode/NOTES.md`.
+
 ## Model routing
 
-`agents/claude/CLAUDE.md` sets the routing, and `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` is the fallback for skill-launched subagents:
+`agents/shared/roles.md` holds the routing rules for both harnesses; `agents/claude/CLAUDE.md` imports it and binds the roles to Claude Code. `CLAUDE_CODE_SUBAGENT_MODEL=sonnet` is the fallback for skill-launched subagents:
 
 - The main agent runs on Opus and acts only as architect, analyst, judge and orchestrator. It writes no production or test code inline.
 - Sonnet subagents (`model: "sonnet"`) do development, code review and analysis, documentation research, codebase exploration, and reading and summarizing documents. For reviews, Sonnet reviews the code and Opus only judges the findings.
