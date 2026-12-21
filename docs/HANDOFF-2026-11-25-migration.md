@@ -1,6 +1,6 @@
-# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-11; supersedes HANDOFF-2026-11-25-resume.md)
+# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-21; read the last section first; supersedes HANDOFF-2026-11-25-resume.md)
 
-Conversation language with the user: Italian. Artifacts: English. Dev clone: `/home/sramazzina/work/sramazzina/agent-dotfiles` (the older handoff named a wrong path under `work/serasoft/`). Installed clone: `~/.dotfiles` since PR #53 (sera01 migrated 2026-12-11; other known servers still at `~/.agent-dotfiles`; may lag the dev clone by docs-only commits — pull when convenient). All projects live under `/home/sramazzina/work/serasoft/`.
+Conversation language with the user: Italian. Artifacts: English. Dev clone: `/home/sramazzina/work/sramazzina/dotfiles` (the older handoff named a wrong path under `work/serasoft/`). Installed clone: `~/.dotfiles` since PR #53 (sera01 migrated 2026-12-11; other known servers still at `~/.agent-dotfiles`; may lag the dev clone by docs-only commits — pull when convenient). All projects live under `/home/sramazzina/work/serasoft/`.
 
 ## Migration procedure (#14), as refined today
 
@@ -173,3 +173,18 @@ History:
 - On 2026-12-16 a new pair `~/.ssh/id_ed25519` / `.pub` appeared (matching, `SHA256:hLmsA8qMQg1O7KKwzax0NvRWVBmbOjVgpm6rDTqGuTM`, comment from the Windows workstation `SERA-SRAMAZZINA`). GitHub rejects it too (`ssh -T -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes`), so it is not registered on any GitHub account. The SSH agent holds no identities.
 - The token has no `admin:public_key` scope, so the registered keys cannot be listed from here.
 - To fix (user): register the chosen key on GitHub, point `IdentityFile` in `~/.ssh/config` to it, check `ssh -T git@github.com` answers "Hi sramazzina!", then push. Fallback for a single push without config changes: `git -c credential.helper='!gh auth git-credential' push https://github.com/sramazzina/dotfiles.git main`.
+
+## Session 2026-12-16/21 (#63 done, PR #83 merged; next: #82 zinit)
+
+- **#63 closed** by PR #83 (squash `01c7067`), with task issues #74–#81. Plan: `docs/superpowers/plans/2026-12-16-update-check-followups.md`. Branch deleted locally and on the remote; local `main` pulled.
+- Delivered: nvm upgrade leaves the Node LTS to `tool_node_lts` (global npm packages and default alias follow); serena ignores a numerically older PyPI upload; diverged zsh plugins named next to behind ones; `--upgrade` takes `check.lock` (waits up to 60 s, `DOTFILES_UPDATE_LOCK_WAIT`) and children do not inherit fd 9; the background check honours the global `core.sshCommand` (includes followed); hook tests wait for the prompt; README/manual pass.
+- User decisions (2026-12-16): serena numeric guard; bounded lock wait; read `core.sshCommand`; diverged plugins appended to the detail line.
+- Tests: 319 pass, 2 fail: `test_mcp_secret_missing` and `test_mcp_secret_missing_in_check_is_missing_not_failure` (`tests/test_install_mcp.sh`). An implementer reported the same 2 failures on unmodified `main`. Suspected, not verified: the exported `CONTEXT7_API_KEY` leaks into the tests. No issue opened yet (offered to the user).
+- Known limits: serena releases that uv cannot resolve still show as outdated; the old hook-test flake was never reproduced (the fix is by construction).
+- Parked minors (not blocking): substring instead of exact cache-line assert and a double-negative HEAD check in the diverged-plugin test; orphan `sleep` of up to 20 s after the lock-timeout test (holds no lock); long comment lines in `tools/nvm.sh` and `tools/serena.sh`.
+- **sera01 installed clone not updated**: `~/.dotfiles` is still at `f018c19`; run `git pull` there to activate the fixes. Other machines: the daily update check offers it.
+- Conversation rule: `AskUserQuestion` text is conversation, so it is in Italian (memory `ask-user-in-italian`).
+
+**Next:** #82, replace oh-my-zsh with zinit. The user deferred it until after the #63 merge, so it is now unblocked. Nothing is started. Begin with `superpowers:brainstorming`: theme replacement (robbyrussell), plugin declaration, zinit updates in the update check (`oh_my_zsh`, `zsh_plugins` ids in `lib/env.sh`), migration of machines with `~/.oh-my-zsh`. Upstream checked 2026-12-16: `zdharma-continuum/zinit`, active, v3.17.1, MIT. Keep the SDKMAN lines last in `.zshrc` (user requirement, tested).
+
+**Also open (user picks):** #14 next project; #29; #30; unification list (item 4); the MCP test failures; older parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
