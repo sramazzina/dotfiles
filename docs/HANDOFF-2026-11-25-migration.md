@@ -217,4 +217,12 @@ History:
 
 **PR #93 merged** (`0755232`), #92 closed; branch deleted locally and on the remote; `main` and the installed clone `~/.dotfiles` pulled to `0755232`.
 
-**Next:** nothing assigned. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list (item 4); `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
+## Session 2026-12-21 (night: #94 and #96 merged)
+
+- **#94 closed**: PR #95 (`fb9a73c`) adds to `profiles/dev.md` the merge guard (explicit statement or `gh pr view` `MERGED`; ambiguous → check, then ask; cleanup only on a confirmed merge) and `git pull --ff-only` of `main` before a task branch. cardine Rule 19 trimmed to handoff pruning (cardine `e13c3b2`, direct to `main`, via a temporary worktree: the user's WIP branch `fix/api-error-status-mapping` was not touched). Unification list (item 4) done.
+- **Neovim pin 0.13.0**: PR #97 (`cd4091d`), issue #96 still open for its last item: real run on sera01 by the user (`install.sh --upgrade`, `nvim --version`, `--check` ok, `:checkhealth vim.deprecated` / `vim.pack`). Readiness check in #96. Expected: deprecation warning for `vim.hl.on_yank()` in the user's `~/.config/nvim/init.lua` (line 252; kickstart PR #2095 open). Milestone 0.13.1 due 2026-12-31 with security fixes: bump again when it ships. arm64 not yet executed (nvidia01).
+- `~/.dotfiles` on sera01 left at `fb9a73c` on purpose: `--upgrade` reinstalls neovim only through the normal install that follows its own pull (a pin drift is a notice in the update check).
+- Side effect: a research subagent started `nvim` with the real config at 22:58; `vim.pack` installed kickstart plugins into `~/.local/share/nvim/site/pack/core/opt` and created `~/.config/nvim/nvim-pack-lock.json` (what the first start does anyway). Tell research subagents not to start `nvim`.
+- Parked: `tools/neovim.sh` header says a bump is "one line", but the test stubs must follow; `tools/install-nvim.sh` `MIN_GLIBC="2.31"` looks too low (0.12.7 and 0.13.0 both need `GLIBC_2.34`; unverified on an old system); `drafts/global-CLAUDE.md.proposed` still has the old merge wording.
+
+**Next:** close #96 after the user reports the sera01 run. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
