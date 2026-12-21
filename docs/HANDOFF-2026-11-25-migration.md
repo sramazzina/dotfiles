@@ -189,6 +189,6 @@ History:
 
 **#84 closed (2026-12-21)** by PR #85 (squash `924e74b`): an exported `CONTEXT7_API_KEY` leaked into the tests. The suite is now 321 pass, 0 fail with and without the variable; the 2 failures listed above are gone. Branch deleted locally and on the remote.
 
-**Next:** #35, native Windows for colleagues (WSL is already covered). Brainstorming started; the findings, options A1/A2/B/C and open points are in the issue comment of 2026-12-21. The user is deciding: do not start a design doc or code before the choice. Reservation of the user about A: relying on Bash feels like staying on Linux in WSL.
+**On hold:** #35, native Windows for colleagues (WSL is already covered). Brainstorming started; the findings, options A1/A2/B/C and open points are in the two issue comments of 2026-12-21. Colleagues do not need Claude to use PowerShell, but they know Windows better than a Linux shell. The user is thinking it over and will resume it: do not start a design doc or code before the choice. Reservation of the user about A: relying on Bash feels like staying on Linux in WSL.
 
-**Also open (user picks):** #14 next project; #29; #30; unification list (item 4); older parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
+**Next:** nothing is assigned. **Open (user picks):** #14 next project; #29; #30; unification list (item 4); older parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
