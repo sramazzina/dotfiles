@@ -31,6 +31,10 @@ Every push to a PR branch or a CI-triggering branch fires the full workflow matr
 
 # Git and PR rules
 - Every code change on a dedicated branch, merged to `main` via PR. Exception: `README.md`, `CLAUDE.md`, `CHANGELOG.md`, `docs/HANDOFF*.md` go directly to `main` (no branch, PR, or issue).
+- Before creating a task branch: `git checkout main`, `git pull --ff-only`. If the pull fails (diverged history, uncommitted changes in the way), stop and report; do not merge or rebase `main` on your own.
 - Group correlated issues (same theme AND overlapping files) into one PR by default; open separate PRs only when the work is truly independent. Propose the grouping and confirm first. One task = one commit inside it. PR body has `Closes #N` for every grouped issue.
 - Technical/operational docs for a feature go on that feature's branch/PR (not direct-to-main, not a separate PR while it's open); only after merge does a follow-up PR carry them.
-- The agent creates PRs; the user merges — NEVER merge autonomously. Only after the user confirms the merge: delete the branch locally and on the remote, checkout `main`, pull.
+- The agent creates PRs; the user merges. The agent never merges.
+- A merge is confirmed when the user says the PR was merged (e.g. "merged", "PR merged", "ho mergiato la PR"), or when `gh pr view <n> --json state` returns `MERGED`. On an explicit statement, do not ask again.
+- If the user's message is ambiguous (e.g. "fatto", "chiusa", "ok"), run the `gh pr view` check first. Only if the state is not `MERGED` or the check fails, ask the user to confirm whether the PR was merged or closed without merging.
+- Only on a confirmed merge: `git checkout main`, `git pull`, delete the branch locally and on the remote. Never infer a merge from silence or a topic change.
