@@ -1,11 +1,11 @@
 # Tool: neovim. Sourced by lib/env.sh.
 # Neovim is pinned to NVIM_VERSION below. To bump it, change that one line.
-# Status compares `nvim --version` (first line "NVIM v0.12.7") with the pin; no network.
+# Status compares `nvim --version` (first line "NVIM v0.13.0") with the pin; no network.
 # Apply runs tools/install-nvim.sh with the exact pinned version and --remove-apt. The script calls sudo
 # itself, so it is not routed through env_sudo.
 # NVIM_SCRIPT overrides the script path (tests).
 
-NVIM_VERSION=0.12.7
+NVIM_VERSION=0.13.0
 
 tool_neovim_status() {
   command -v nvim >/dev/null 2>&1 || { echo missing; return 0; }

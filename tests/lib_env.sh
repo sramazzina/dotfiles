@@ -157,7 +157,7 @@ NVM
   # the release glow lives in ~/.local/bin (a glow elsewhere on PATH is drift)
   printf '#!/bin/sh\n' > "$HOME/.local/bin/glow"; chmod +x "$HOME/.local/bin/glow"
   # nvim reports the pinned version, so tool_neovim is ok
-  printf '#!/bin/sh\necho "NVIM v0.12.7"\n' > "$TEST_HOME/bin/nvim"
+  printf '#!/bin/sh\necho "NVIM v0.13.0"\n' > "$TEST_HOME/bin/nvim"
 }
 
 # Opt-in stateful shims (call after setup_env_shims): a successful run leaves the machine in the state
@@ -229,7 +229,7 @@ for last in "$@"; do :; done
 exit 0
 SHIM
   chmod +x "$b/sudo" "$b/apt-get" "$b/dpkg-query" "$b/chsh" "$b/getent" "$b/git"
-  printf '#!/bin/sh\necho "nvim-script $*" >> "%s/calls.log"\nprintf "#!/bin/sh\\necho NVIM v0.12.7\\n" > "%s/bin/nvim"; chmod +x "%s/bin/nvim"\n' \
+  printf '#!/bin/sh\necho "nvim-script $*" >> "%s/calls.log"\nprintf "#!/bin/sh\\necho NVIM v0.13.0\\n" > "%s/bin/nvim"; chmod +x "%s/bin/nvim"\n' \
     "$TEST_HOME" "$TEST_HOME" "$TEST_HOME" > "$TEST_HOME/nvim-script"
   # installer bodies (run by sh/bash with the real HOME of the test)
   fx_installer() { printf '%s\n' "$2" > "$fx/$1"; }
