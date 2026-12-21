@@ -1,6 +1,6 @@
 # Architect/worker roles for every harness — design
 
-Issue: #33. Status: draft, builder check done, waiting for user approval.
+Issue: #33. Status: approved by the user on 2026-12-21.
 
 Origin of each decision: **[user]** = decided by the user; **[call]** = proposed by the designer, open to correction. Facts marked **[spike]** were observed on opencode 2.6.6 on 2026-12-21; **[docs]** were only read.
 
