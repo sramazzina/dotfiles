@@ -134,6 +134,26 @@ test_effect_prefixed_push_is_denied_for_workers() {
   expect_effects architect shell ask 'HUSKY=0 git push origin feature'
 }
 
+# opencode keeps leading assignments and `env` in the matched text, and a git global option sits between `git`
+# and the subcommand, so every policy rule needs a prefixed form and a push needs a `git -*` form.
+test_effect_policy_covers_prefixed_and_git_option_forms() {
+  render_rules
+  expect_effects general shell deny 'FOO=1 gh repo delete x/y' 'git --no-pager push origin feature' 'git -c k=v push' \
+    'FOO=1 git -c k=v push'
+  expect_effects general shell ask 'FOO=1 gh pr merge 1' 'FOO=1 docker push img' 'env FOO=1 gh api repos/x/y' 'A=1 B=2 mvn deploy'
+  expect_effects general shell allow 'FOO=1 ./run-tests.sh' 'git -C . status' 'git commit -m "fix: x=1"'
+  expect_effects architect shell deny 'HUSKY=0 git push --force origin main' 'HUSKY=0 git push origin +master'
+  expect_effects architect shell ask 'HUSKY=0 git push origin feature' 'git --no-pager push origin feature' 'FOO=1 git -c k=v push'
+  expect_effects architect shell allow 'git status'
+}
+
+# A rule added to the policy later must come with its prefixed copy, with the same effect.
+test_template_every_policy_rule_has_a_prefixed_copy() {
+  jq -e '.policy | . as $p | all(.[] | select(.resource | startswith("*=* ") | not);
+      . as $r | any($p[]; .action == $r.action and .effect == $r.effect and .resource == "*=* " + $r.resource))' "$T" >/dev/null \
+    || fail "a policy rule has no prefixed copy"
+}
+
 # A read-only agent changes nothing, so it must not stage, commit or switch branch without a dialog; the architect may.
 test_effect_read_only_agents_ask_before_changing_git_state() {
   render_rules

@@ -188,9 +188,13 @@ Both MCP servers keep code mode (no `codemode` key): the same rules apply inside
 
 `policy`, in order (action `shell`):
 - ask `git push*`, `git -C * push*`, `gh pr merge*`, `gh release create*`, `gh release edit*`, `gh release delete*`, `gh release upload*`, `gh workflow run*`, `gh secret set*`, `gh secret delete*`, `gh secret remove*`, `gh variable set*`, `gh variable delete*`, `gh api*`, `mvn *deploy*`, `./mvnw *deploy*`, `docker push*`
+- then a prefixed copy of each of those asks, with resource `"*=* " + resource` (ask), then ask `git -* push*` and `*=* git -* push*`
 - deny `gh repo delete*`, and for each of `main` and `master`: `git push*--force*<b>*`, `git push*<b>*--force*`, `git push* -f*<b>*`, `git push*<b>* -f*`, `git push*+<b>*`
+- then a prefixed copy of each of those denies (`*=* ` + resource, deny)
 
-`subagentPolicy`, in order: deny `git push*`, `git -C * push*`, `*=* git push*`, `*=* git -C * push*`. It also covers `reviewer`, which never pushes either. The last two catch a push with a leading assignment (`HUSKY=0 git push origin feature`): opencode keeps leading assignments in the matched text, so the first two do not match it (observed live, R13).
+The prefix exists because opencode keeps leading assignments (`HUSKY=0 git push`, `FOO=1 gh pr merge 1`) in the matched text, so an unprefixed pattern does not match them (observed live, R13, R14). `*=* ` also matches `env FOO=1 cmd`. The prefixed denies come after all prefixed asks: the last matching rule wins, so a prefixed ask placed after a prefixed deny would turn `HUSKY=0 git push --force origin main` from deny into ask. `git -* push*` catches a push with a git global option (`git --no-pager push`, `git -c k=v push`); it asks, it is not a force-push deny. A test requires that every policy rule has its prefixed copy.
+
+`subagentPolicy`, in order: deny `git push*`, `git -C * push*`, `*=* git push*`, `*=* git -C * push*`, `git -* push*`, `*=* git -* push*`. It also covers `reviewer`, which never pushes either. Known false positive: a worker's `git -C dir commit -m "fix push"` is denied. Not covered: `sudo`, `command`, `bash -c`.
 
 Each agent except `title` has a one- or two-sentence `system` text with its role; the architect's says that it never edits code and never passes `model` to the subagent tool; the others say that they do the task themselves and report back.
 

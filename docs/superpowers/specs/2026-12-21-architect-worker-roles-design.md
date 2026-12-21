@@ -144,11 +144,12 @@ Equivalent of the irreversible-operations guard and the push policy:
 
 - Deny: `gh repo delete`; a force push that names `main` or `master`.
 - Ask: every other `git push`, and the `ask` list in `agents/claude/settings.fragment.json` (merge, releases, deploy, `docker push`, workflow runs, secrets, variables), plus `gh api`.
-- Worker agents: deny every `git push`, also with a leading assignment or `env` (`HUSKY=0 git push ...`): opencode keeps the assignment in the matched text, so the rules `*=* git push*` and `*=* git -C * push*` follow `git push*` and `git -C * push*`. Rule 16 already says that they never push.
+- Every rule above also has a prefixed copy (`*=* ` + pattern, same effect), because opencode keeps a leading assignment or `env` (`FOO=1 gh pr merge 1`, `HUSKY=0 git push`) in the matched text. All prefixed asks come before all denies, so the last match is still a deny. A push with a git global option (`git --no-pager push`, `git -c k=v push`) asks (`git -* push*`).
+- Worker agents: deny every `git push`, also with a leading assignment, `env` or a git global option: `git push*`, `git -C * push*`, `git -* push*` and the `*=* ` copies of the three. Rule 16 already says that they never push. A worker's `git -C dir commit -m "fix push"` is denied too (accepted false positive). A force push of the architect with a git option before `push` only asks.
 
 Difference from Claude Code: the guard script reads the push destination and lets feature-branch pushes through. Patterns cannot do that reliably, so in opencode every architect push asks. Rule 16 keeps pushes few. [call]
 
-Patterns match command text, so a push hidden in `bash -c` or behind unusual options can escape. The guard has the same purpose (friction, not a boundary), but parses more.
+Patterns match command text, so a command behind `sudo`, `command` or `bash -c` can escape; the rules cover leading assignments, `env` and git global options only. The guard has the same purpose (friction, not a boundary), but parses more.
 
 ## 7. Testing
 
