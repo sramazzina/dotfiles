@@ -207,3 +207,12 @@ History:
 2. Pilot of spec section 8 on this repository: `~/.dotfiles/install.sh --enable-opencode . --architect <model> --worker <model> --lang bash`; the user picks the model pair; one small real issue from design to PR in opencode; record cost and rework rounds in #33, then close #33. Before it: `.serena/project.yml` of this repo must not set `agent_interface`.
 
 **Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list (item 4); older parked minors.
+
+## Session 2026-12-21 (late: #33 pilot done, #33 closed)
+
+- Pilot of spec section 8 on this repository: `.opencode/opencode.json` generated (architect `openrouter/google/gemini-3.5-flash-lite`, worker `openrouter/deepseek/deepseek-v4.1-flash`, `--lang bash`; `.opencode/` in `.git/info/exclude`). Issue #92 (`--check` logs `missing: mcp <name> (not registered: run install.sh)` instead of `mcp-added:`) done in opencode by the user: cost $0.074, 0 rework rounds. Controller verified: 377 pass, 0 fail; no new shellcheck findings.
+- opencode stopped before the PR and did not tick the checklist; the controller did both. **PR #93 open** (branch `feature/issue-92-mcp-check-message`, closes #92), waiting for the user's merge. Branch prefix `feature/` differs from the repo's `feat/`/`fix/` (noted in #33).
+- #33 closed with the pilot results in a comment.
+- The `--check` context7 parked minor is solved by #92 once #93 is merged.
+
+**Next:** user merges PR #93, then delete the branch locally and on the remote, pull `main`. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list (item 4); `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
