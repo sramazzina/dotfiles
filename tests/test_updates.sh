@@ -135,3 +135,67 @@ test_update_flags_exclusive() {
   run_upd --upgrade --check-updates;   assert_eq 2 "$RC" "both modes"
   run_upd --upgrade --enable-dev "$TEST_HOME"; assert_eq 2 "$RC" "--enable-dev"
 }
+
+# hold_check_lock <seconds> [write-item]: a helper process takes check.lock and keeps it for <seconds>; with
+# write-item it then writes an "item" line into the updates cache before it releases (a check that finishes).
+# The helper PID is HOLDER; the EXIT trap kills and reaps it, so a failing test leaves nothing behind.
+hold_check_lock() {
+  local secs="$1" write="${2:-}" lock="$CACHE/check.lock" ready="$TEST_HOME/lock-ready"
+  mkdir -p "$CACHE"
+  (
+    exec 8>"$lock"
+    flock 8
+    : > "$ready"
+    sleep "$secs" 8>&-
+    if [ -n "$write" ]; then echo "item tool_lazygit 0.44.1 → 0.45.0" > "$CACHE/updates"; fi
+  ) &
+  HOLDER=$!
+  trap 'kill "$HOLDER" 2>/dev/null || true; wait "$HOLDER" 2>/dev/null || true; teardown_home' EXIT
+  for _ in $(seq 50); do [ -e "$ready" ] && return 0; sleep 0.1; done
+  fail "lock helper did not take the lock"
+}
+
+test_upgrade_waits_for_running_check() {
+  upd_ready
+  hold_check_lock 1 write
+  DOTFILES_UPDATE_LOCK_WAIT=5 run_upd --upgrade
+  wait "$HOLDER" || true
+  assert_eq 0 "$RC" "rc: $OUT"
+  assert_contains "$OUT" "note: waiting for a running update check" "waiting note"
+  [ ! -e "$CACHE/updates" ] || fail "the upgrade did not wait for the check, then remove the cache it wrote"
+}
+
+test_upgrade_uncontended_does_not_wait() {
+  upd_ready
+  run_upd --upgrade
+  assert_eq 0 "$RC" "rc: $OUT"
+  assert_not_contains "$OUT" "waiting for a running update check" "no waiting note without a running check"
+}
+
+test_upgrade_lock_timeout_continues() {
+  upd_ready
+  shim_bin lazygit "version=0.44.1"
+  upd_lazygit v0.45.0
+  hold_check_lock 20
+  DOTFILES_UPDATE_LOCK_WAIT=1 run_upd --upgrade
+  assert_eq 0 "$RC" "rc: $OUT"
+  assert_contains "$OUT" "note: update check still running, lock not taken" "timeout note"
+  assert_contains "$OUT" "upgraded: tool_lazygit" "the outdated tool is upgraded anyway"
+}
+
+test_check_children_do_not_inherit_lock_fd() {
+  upd_ready
+  shim_bin lazygit "version=0.44.1"
+  upd_lazygit v0.45.0
+  mv "$TEST_HOME/bin/curl" "$TEST_HOME/bin/curl.real"
+  cat > "$TEST_HOME/bin/curl" <<SHIM
+#!/bin/sh
+if [ -e /proc/self/fd/9 ]; then echo "fd9=present" >> "$TEST_HOME/fd.log"; else echo "fd9=absent" >> "$TEST_HOME/fd.log"; fi
+exec "$TEST_HOME/bin/curl.real" "\$@"
+SHIM
+  chmod +x "$TEST_HOME/bin/curl"
+  run_upd --check-updates
+  assert_eq 0 "$RC" "rc: $OUT"
+  [ -s "$TEST_HOME/fd.log" ] || fail "the curl shim never ran"
+  assert_not_contains "$(cat "$TEST_HOME/fd.log")" "fd9=present" "a child inherited the lock fd"
+}

@@ -39,7 +39,7 @@ install.sh --enable-dev <dir> [--lang <lang>]...   # dev profile in one project
 install.sh --help
 ```
 
-`--check-updates` and `--upgrade` exclude every other option. An interactive zsh shell also runs the check in the background once a day and offers the upgrade (opt out with `DOTFILES_UPDATE=off`). The `env` component targets Ubuntu 24.04-based systems (Ubuntu 24.04, Linux Mint 22, DGX OS 7); on other platforms it stops with exit code 2, while `--only agents` works anywhere. Windows is out of scope (issue #35). Exit codes: `0` ok, `1` a failed item or (with `--check`) a machine that is not aligned, `2` usage error or platform refusal. See the [user manual](docs/user-manual.md) for all details.
+`--check-updates` and `--upgrade` exclude every other option. An interactive zsh shell also runs the check in the background once a day and offers the upgrade (opt out with `DOTFILES_UPDATE=off`). The `env` component targets Ubuntu 24.04-based systems (Ubuntu 24.04, Linux Mint 22, DGX OS 7); on other platforms it stops with exit code 2, while `--only agents` works anywhere. Windows is out of scope (issue #35). Exit codes and all other details are in the [user manual](docs/user-manual.md#installsh-modes-and-flags).
 
 ## Developer notes
 
@@ -114,21 +114,7 @@ What it does:
 
 ### Summary lines and exit codes
 
-Every action prints one line; in `--dry-run` each line is prefixed `DRY-RUN ` and nothing is changed.
-
-| Prefix | Meaning |
-|---|---|
-| `linked:` / `unchanged:` | symlink created / already correct; `unchanged:` also covers settings and ignore entries |
-| `created:` / `appended:` | `--enable-dev`: `CLAUDE.local.md` created / import (or git exclude entry) appended |
-| `backed-up:` | existing file moved (or, for settings.json, copied) to the backup dir |
-| `changed: settings.<key>` / `seeded: settings.<key>` | enforced key changed / seeded key added; `changed: <item>` also marks an applied `env` step; `--enable-dev` prints `changed: <file> (legacy imports)` after rewriting old imports |
-| `mcp-added:` / `mcp-ok:` / `drift:` | server registered / matches manifest / differs (left alone); `drift: legacy anchor ~/.agent-dotfiles (migrate to ~/.dotfiles)` reports the old anchor |
-| `missing:` | prerequisite not found |
-| `stale:` | link into this clone whose source is gone (reported, never deleted) |
-| `skipped: <what>` | step not attempted (e.g. `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`); `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)` |
-| `failed: <what>` | hard failure (e.g. `failed: link <target>`, `failed: mcp (invalid manifest)`) |
-
-Exit codes: `0` ok; `1` a `failed:` line, a missing `jq`/`claude`, a skipped MCP/settings step, or (with `--check`) a machine that is not aligned; `2` usage error (including `--enable-dev` with a missing or empty directory argument) or an `env` platform refusal.
+Every action prints one line (prefixed `DRY-RUN ` in `--dry-run`). The prefix table and the `--check` statuses are in the [user manual](docs/user-manual.md#summary-lines); the exit codes (`0` ok, `1` failure or not aligned, `2` usage error or platform refusal) are under [modes and flags](docs/user-manual.md#installsh-modes-and-flags); the agents items are listed in its [Agents section](docs/user-manual.md#agents).
 
 ### MCP and secrets
 

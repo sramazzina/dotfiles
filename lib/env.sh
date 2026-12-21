@@ -413,7 +413,8 @@ oh_my_zsh_outdated() { git_clone_outdated "$HOME/.oh-my-zsh"; }
 oh_my_zsh_upgrade() { git -C "$HOME/.oh-my-zsh" pull --ff-only -q; }
 
 # Prints "<plugin> <N> commits" for every plugin clone that is behind, joined by ", ". Diverged clones are
-# left out; when only diverged clones are behind it prints "skip diverged (<plugin>, ...)".
+# named after them as " (diverged: <plugin>, ...)"; when only diverged clones are behind it prints
+# "skip diverged (<plugin>, ...)".
 zsh_plugins_outdated() {
   local name dir out="" skipped="" d
   dir="$(zsh_custom_dir)/plugins"
@@ -425,7 +426,8 @@ zsh_plugins_outdated() {
       *) out="${out:+$out, }$name $d" ;;
     esac
   done
-  if [ -n "$out" ]; then printf '%s\n' "$out"
+  if [ -n "$out" ] && [ -n "$skipped" ]; then printf '%s (diverged: %s)\n' "$out" "$skipped"
+  elif [ -n "$out" ]; then printf '%s\n' "$out"
   elif [ -n "$skipped" ]; then printf 'skip diverged (%s)\n' "$skipped"; fi
   return 0
 }

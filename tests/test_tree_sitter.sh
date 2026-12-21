@@ -77,3 +77,19 @@ NVM
   run_upd --check-updates
   assert_not_contains "$(cat "$CACHE/updates")" "tool_tree_sitter" "equal versions: no item, no unknown"
 }
+
+test_tree_sitter_unparsable_version_unknown() {
+  upd_ready
+  mkdir -p "$HOME/.nvm/node/bin"
+  cat > "$HOME/.nvm/nvm.sh" <<'NVM'
+nvm() { if [ "$1 $2" = "which default" ]; then echo "$HOME/.nvm/node/bin/node"; else return 1; fi; }
+NVM
+  printf '#!/bin/sh\necho "tree-sitter dev"\n' > "$HOME/.nvm/node/bin/tree-sitter"
+  chmod +x "$HOME/.nvm/node/bin/tree-sitter"
+  printf '{"name":"tree-sitter-cli","version":"0.25.4"}\n' > "$FX/ts.json"
+  printf '%s\t%s\n' 'registry\.npmjs\.org/tree-sitter-cli/latest' "$FX/ts.json" > "$SHIM_CURL_MAP"
+  run_upd --check-updates
+  assert_eq 0 "$RC" "rc: $OUT"
+  assert_contains "$OUT" "unknown: tool_tree_sitter" "reported as unknown"
+  assert_not_contains "$(cat "$CACHE/updates")" "item tool_tree_sitter" "no cache item"
+}

@@ -31,7 +31,11 @@ tool_nvm_apply() {
   # It also refuses a non-default NVM_DIR that does not exist, so create ~/.nvm first.
   mkdir -p "$HOME/.nvm" || return 1
   ( set -o pipefail; curl -fsSL "https://raw.githubusercontent.com/nvm-sh/nvm/$tag/install.sh" | NVM_DIR="$HOME/.nvm" PROFILE=/dev/null bash ) || return 1
-  NVM_DIR="$HOME/.nvm" bash -c '. "$NVM_DIR/nvm.sh" && nvm install --lts'
+  # Only a machine without an LTS gets one here. With an LTS installed, tool_node_lts (next in UPDATE_IDS)
+  # upgrades Node with --reinstall-packages-from=current and moves the default alias.
+  if ! tool_nvm_run version 'lts/*' 2>/dev/null | grep -qE '^v[0-9]+\.[0-9]+\.[0-9]+$'; then
+    tool_nvm_run install --lts
+  fi
 }
 
 # Runs `nvm <args>` in a fresh bash that sourced ~/.nvm/nvm.sh (nvm is a shell function).
@@ -40,7 +44,7 @@ tool_nvm_run() {
 }
 
 # Update check. Installed: `nvm --version` -> "0.41.0" (checked 2026-12-11). Latest: GitHub release tag of
-# nvm-sh/nvm ("v0.41.0"). Upgrade = _apply (the install script of the latest tag, then `nvm install --lts`).
+# nvm-sh/nvm ("v0.41.0"). Upgrade = _apply (the install script of the latest tag; `nvm install --lts` runs only when no LTS is installed, the Node upgrade is tool_node_lts).
 tool_nvm_outdated() {
   local out
   out="$(tool_nvm_run --version 2>/dev/null)" || return 1

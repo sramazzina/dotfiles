@@ -20,6 +20,7 @@ map_text() {
 tools_world() {
   local uv=0.13.14 bun=1.4.5 oc=2.5.1 hd=0.9.5 hc=0.1.23 se=2.2.0rc1 nvm=0.41.0 node=v22.23.2
   if [ "$1" = behind ]; then uv=0.13.13 bun=1.4.4 oc=2.5.0 hd=0.9.4 hc=0.1.22 se=2.1.0 nvm=0.40.9 node=v22.23.1; fi
+  se="${SERENA_INSTALLED:-$se}"   # optional override of the installed serena
   # real outputs, checked 2026-12-11: "uv 0.10.5", "1.4.5", "opencode v2.3.2", "herdr 0.9.5", "hc 0.1.23"
   home_bin "$HOME/.local/bin/uv" "echo \"uv \$*\" >> \"$TEST_HOME/calls.log\"
 case \"\$1\" in --version) echo 'uv $uv (abc 2026-12-01)' ;; tool) [ \"\$2\" != list ] || printf 'serena-agent v$se\n- serena\n- serena-hooks\n' ;; esac"
@@ -33,7 +34,7 @@ nvm() {
   echo "nvm \$*" >> "$TEST_HOME/calls.log"
   case "\$1" in
     --version) echo "\$STUB_NVM_VERSION" ;;
-    version) echo "\$STUB_NODE_LOCAL" ;;
+    version) echo "\$STUB_NODE_LOCAL"; [ "\$STUB_NODE_LOCAL" != N/A ] || return 3 ;;
     version-remote) echo "\$STUB_NODE_REMOTE" ;;
   esac
 }
@@ -54,6 +55,8 @@ NVM
     t=$((t + 1))
     [ "$k" != "${PYPI_NEWEST:-2.2.0rc1}" ] || break
   done
+  # $PYPI_BACKPORT (optional): a non-yanked release uploaded after all the others, e.g. a 2.1.1 backport.
+  [ -z "${PYPI_BACKPORT:-}" ] || rel="$rel\"$PYPI_BACKPORT\":[{\"yanked\":false,\"upload_time_iso_8601\":\"2026-08-01T00:00:00Z\"}],"
   map_text 'pypi\.org/pypi/serena-agent/json' "{\"info\":{\"version\":\"2.1.0\"},\"releases\":{$rel\"2.3.0\":[{\"yanked\":true,\"upload_time_iso_8601\":\"2026-09-01T00:00:00Z\"}]}}"
   # installers (only reached by --upgrade)
   map_text 'astral\.sh/uv/install\.sh' 'exit 0'
@@ -139,6 +142,25 @@ nvm alias default lts/*" "$(calls | grep -E '^nvm (install|alias)')" "nvm calls,
   assert_contains "$OUT" "upgraded: tool_node_lts (22.23.1 → 22.23.2)" "log"
 }
 
+test_nvm_and_node_behind_moves_packages_and_default() {
+  upd_ready
+  tools_world behind          # nvm 0.40.9 and Node v22.23.1, both behind
+  run_upd --upgrade
+  assert_eq 0 "$RC" "rc: $OUT"
+  assert_eq "nvm install --lts --reinstall-packages-from=current
+nvm alias default lts/*" "$(calls | grep -E '^nvm (install|alias)')" "LTS installed once, packages moved, default moved"
+}
+
+test_nvm_apply_fresh_installs_lts() {
+  upd_ready
+  tools_world current
+  export STUB_NODE_LOCAL=N/A  # no LTS installed yet
+  ( PATH="$TEST_HOME/bin:$PATH"
+    . "$REPO_ROOT/lib/common.sh"; . "$REPO_ROOT/lib/github_release.sh"; . "$REPO_ROOT/tools/nvm.sh"
+    tool_nvm_apply ) >/dev/null 2>&1
+  assert_contains "$(calls)" "nvm install --lts" "fresh machine gets an LTS"
+}
+
 test_node_lts_without_nvm_is_silent() {
   upd_ready
   tools_world current
@@ -184,6 +206,15 @@ test_serena_same_prerelease_silent() {
   assert_not_contains "$(cat "$CACHE/updates")" "tool_serena" "equal prerelease"
 }
 
+test_serena_older_backport_upload_not_outdated() {
+  upd_ready
+  SERENA_INSTALLED=2.2.0 PYPI_NEWEST=2.2.0 PYPI_BACKPORT=2.1.1 tools_world current   # 2.1.1 uploaded last
+  run_upd --check-updates
+  assert_not_contains "$OUT" "unknown" "sources answered"
+  assert_not_contains "$OUT" "outdated: tool_serena" "older backport is no update"
+  assert_not_contains "$(cat "$CACHE/updates")" "item tool_serena" "cache"
+}
+
 # The _always_upgrade path (no tool uses it today): a synthetic id, driven in-process.
 test_always_upgrade_id_reapplied_and_never_checked() {
   upd_ready
@@ -201,4 +232,76 @@ test_always_upgrade_id_reapplied_and_never_checked() {
   out="$(updates_upgrade_main 2>&1)"
   assert_contains "$out" "upgraded: tool_x (always)" "log"
   assert_contains "$(calls)" "tool_x installer fetched" "installer re-run with nothing outdated"
+}
+
+# "Cannot tell" for the vendor-JSON endpoints: an answer we cannot read is "unknown", never an item.
+# Each row: tool id, URL regex of its version endpoint, its installed-binary shim.
+VENDOR_JSON_TOOLS="tool_herdr|^https://herdr\\.dev/latest\\.json|\$HOME/.local/bin/herdr
+tool_herdr_core|releases\\.herdr\\.dev/core/latest\\.json|\$HOME/.local/bin/herdr-core
+tool_opencode|opencode\\.ai/update/api/latest/cli/npm|\$HOME/.opencode/bin/opencode"
+
+# map_text_first <url-regex> <text>: like map_text, but wins over the entries already in the map
+# (the curl shim serves the first match).
+map_text_first() {
+  local old; old="$(cat "$SHIM_CURL_MAP")"
+  : > "$SHIM_CURL_MAP"
+  map_text "$1" "$2"
+  printf '%s\n' "$old" >> "$SHIM_CURL_MAP"
+}
+
+# assert_unknown_not_item <id>: the run succeeded, reported "unknown: <id>" and cached no item for it.
+assert_unknown_not_item() {
+  assert_eq 0 "$RC" "$1 rc: $OUT"
+  assert_contains "$OUT" "unknown: $1" "$1 reported as unknown"
+  assert_not_contains "$(cat "$CACHE/updates")" "item $1 " "$1 no cache item"
+}
+
+# vendor_row_cleanup: remove this row's home before the next row sets up a new one (TMPDIR pointed into it).
+vendor_row_cleanup() { teardown_home; unset TMPDIR; }
+
+test_vendor_json_curl_failure_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    SHIM_FAIL=curl run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
+
+test_vendor_json_null_version_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    map_text_first "$re" '{"version":null}'
+    run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
+
+test_vendor_json_missing_version_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    map_text_first "$re" '{}'
+    run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
+}
+
+test_vendor_unparsable_installed_version_unknown() {
+  local id re bin
+  while IFS='|' read -r id re bin; do
+    upd_ready
+    tools_world current
+    home_bin "$(eval echo "$bin")" "echo '${id#tool_} dev-build'"
+    run_upd --check-updates
+    assert_unknown_not_item "$id"
+    vendor_row_cleanup
+  done <<< "$VENDOR_JSON_TOOLS"
 }

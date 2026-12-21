@@ -75,11 +75,13 @@ dotfiles_update_check() {
   if [[ "$last" != <-> ]] || (( EPOCHSECONDS - last > ${DOTFILES_UPDATE_DAYS:-1} * 86400 )); then
     # Never ask anything and never hang: stdin from /dev/null and no git prompt; ssh in batch mode with
     # timeouts (ssh reads passphrases from /dev/tty, so also drop the terminal with setsid when it exists).
-    # A prompt would stop the disowned job while it holds check.lock. A user GIT_SSH_COMMAND is extended.
+    # A prompt would stop the disowned job while it holds check.lock. The ssh command to extend is, in order:
+    # $GIT_SSH_COMMAND, the global core.sshCommand (the hook does not run inside the repo), then plain ssh.
     local -a detach=()
+    local base_ssh="${GIT_SSH_COMMAND:-$(git config --global --includes --get core.sshCommand 2>/dev/null)}"
     (( $+commands[setsid] )) && detach=(setsid)
     GIT_TERMINAL_PROMPT=0 \
-    GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2" \
+    GIT_SSH_COMMAND="${base_ssh:-ssh} -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o ServerAliveCountMax=2" \
       "${detach[@]}" "$install" --check-updates </dev/null >/dev/null 2>&1 &!
   fi
   return 0

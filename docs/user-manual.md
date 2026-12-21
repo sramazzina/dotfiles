@@ -25,7 +25,7 @@ The clone goes to `~/.dotfiles` on purpose: every project that enables the dev p
 
 During a run, `env` puts `~/.local/bin`, `~/.opencode/bin`, `~/.bun/bin` (and the bin directory of the nvm default Node) on `PATH`, so later steps and `agents` find the tools it just installed. Interactive shells get the same directories from the repo `.zshrc`.
 
-Supported platforms: the `env` component targets Ubuntu 24.04-based systems (Ubuntu 24.04, Linux Mint 22, DGX OS 7). It needs `apt-get`, an `ID` or `ID_LIKE` of `debian` or `ubuntu` in `/etc/os-release`, and `x86_64` or `aarch64`. On any other platform `env` stops with `unsupported platform: ...` and exit code 2, and `agents` does not start in a default run. `--only agents` skips the gate.
+Supported platforms: the `env` component targets Ubuntu 24.04-based systems (Ubuntu 24.04, Linux Mint 22, DGX OS 7). It needs `apt-get`, an `ID` or `ID_LIKE` of `debian` or `ubuntu` in `/etc/os-release`, and `x86_64` or `aarch64`. Older releases may lack packages (for example `eza` exists only in Ubuntu 24.04 or newer and Debian 13 or newer). On any other platform `env` stops with `unsupported platform: ...` and exit code 2, and `agents` does not start in a default run. `--only agents` skips the gate.
 
 ## `install.sh` modes and flags
 
@@ -67,7 +67,7 @@ Exit codes:
 
 A failing `env` step is reported and the other steps still run; the run ends with exit code 1.
 
-Root work runs `sudo -v` lazily, just before the first step that needs root, so a run with nothing to do as root never asks for a password. The third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun) and `uv tool install` never run under sudo. `tools/install-nvim.sh` calls `sudo` by itself, so the neovim step may ask for the password separately.
+Root work runs `sudo -v` lazily, just before the first step that needs root, so a run with nothing to do as root never asks for a password. If `sudo` is unavailable or the password fails, the installer prints `failed: sudo`, the step that needs root fails, the other steps still run and the run exits 1. The third-party user installers (Claude Code, herdr, hc, opencode, nvm, uv, bun) and `uv tool install` never run under sudo. `tools/install-nvim.sh` calls `sudo` by itself, so the neovim step may ask for the password separately.
 
 `GITHUB_TOKEN`, when set in the environment, is used for GitHub API calls (rate limit).
 
@@ -84,8 +84,8 @@ Every action prints one line. In `--dry-run` each line is prefixed `DRY-RUN `.
 | `mcp-added:` / `mcp-ok:` / `drift:` | MCP server registered / matches the manifest / differs (left alone). |
 | `missing:` | A prerequisite was not found. |
 | `stale:` | A link into this clone whose source is gone (reported, never deleted). |
-| `skipped: <what>` | Step not attempted (for example `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`). |
-| `failed: <what>` | Hard failure. |
+| `skipped: <what>` | Step not attempted (for example `skipped: mcp context7 (env CONTEXT7_API_KEY unset)`). `--enable-dev` may print `skipped: ignore (not a git repo)` and `skipped: dev-profile-check (run install.sh first)`. |
+| `failed: <what>` | Hard failure (for example `failed: link <target>`, `failed: mcp (invalid manifest)`). |
 
 Backups go to `~/.dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relative to `$HOME`). The directory is created only when something is backed up.
 
@@ -103,7 +103,7 @@ Backups go to `~/.dotfiles-backups/<YYYYmmdd-HHMMSS>[-N]/` (path preserved relat
 
 The last lines are `check: N ok, N missing, N drift, N skipped` and `aligned` or `not aligned`.
 
-Apt `nodejs` next to nvm is `drift` and is never removed by the installer. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. For neovim, `--check` compares the installed version with the pinned one without network access.
+Apt `nodejs` next to nvm is `drift`: a normal run prints `unchanged: tool_nvm (drift: apt nodejs also installed)` and `--check` prints `drift: tool_nvm (apt nodejs also installed)`. The installer never removes it. Remove it by hand (`sudo apt-get remove nodejs npm`) to get `aligned`. In `--check` the settings merge counts each differing key once (one `drift: settings.<key>` line per key) and no backup is made. For neovim, `--check` compares the installed version with the pinned one without network access.
 
 ### Align an existing machine
 
@@ -118,7 +118,7 @@ The repo `.zshrc` loads `shell/zsh/update-check.zsh`. In an interactive shell it
 
 ### How it works
 
-1. Once per interval (default 1 day) the shell starts `install.sh --check-updates` in the background and prints nothing. The time of the last look is stored in the cache. The background look never asks anything: it has no terminal, `ssh` runs in batch mode (no passphrase or host-key prompt) with connect timeouts, and `git fetch` gives up on a stalled transfer. A look that cannot connect fails silently. `--check-updates` run by hand may still prompt.
+1. Once per interval (default 1 day) the shell starts `install.sh --check-updates` in the background and prints nothing. The time of the last look is stored in the cache. The background look never asks anything: it has no terminal, `ssh` runs in batch mode (no passphrase or host-key prompt) with connect timeouts, and `git fetch` gives up on a stalled transfer. The ssh command is `$GIT_SSH_COMMAND`, else the global `core.sshCommand` (so a custom key or config keeps working), else plain `ssh`; the batch-mode options are appended to it. A look that cannot connect fails silently. `--check-updates` run by hand may still prompt.
 2. The check asks each installed component whether a newer version exists (see the components table) and writes the result to the cache.
 3. The next interactive shell finds updates in the cache, lists them and asks:
 
@@ -157,6 +157,7 @@ Set these in `~/.config/exports/` or in the environment of the shell:
 | `DOTFILES_UPDATE=off` | unset | Disables the check and the prompt. |
 | `DOTFILES_UPDATE_DAYS` | `1` | Interval between background looks, in days. |
 | `DOTFILES_UPDATE_TIMEOUT` | `30` | Seconds to wait for the answer to the prompt. |
+| `DOTFILES_UPDATE_LOCK_WAIT` | `60` | Seconds `--upgrade` waits for a running background look (see "What `--upgrade` does"). A non-numeric value means `60`. |
 | `DOTFILES_INSTALL` | `install.sh` of the checkout that holds the `.zshrc` | Installer to run. |
 
 oh-my-zsh's own updater is disabled in `.zshrc` (`zstyle ':omz:update' mode disabled`). This check replaces it.
@@ -169,7 +170,7 @@ Files in `${XDG_CACHE_HOME:-~/.cache}/dotfiles/`:
 |---|---|
 | `updates` | The pending updates and notices (`item <id> <detail>`, `note <text>`). |
 | `last-check` | Unix time of the last look. |
-| `check.lock` | Held while a look runs. A second look at the same time does nothing. |
+| `check.lock` | Held while a look runs. A second look at the same time does nothing; `--upgrade` waits for it. Child processes do not inherit the lock, so it ends with the look. |
 | `prompt.lock` | Held while a shell shows the prompt. |
 
 A run of `--check-updates` rewrites `updates` and `last-check`. Delete `last-check` to force a look in the next shell.
@@ -180,7 +181,7 @@ A run of `--check-updates` rewrites `updates` and `last-check`. Delete `last-che
 
 - the checkout is on branch `main`;
 - there are no local changes to tracked files (untracked files do not count);
-- the checkout is behind `origin/main` and has no commits of its own that `origin/main` lacks. A diverged checkout is reported as `skipped: dotfiles (diverged from origin/main)`. The oh-my-zsh and plugin clones follow the same rule: a clone with local commits is reported as `skipped: oh_my_zsh (diverged)` or `skipped: zsh_plugins (diverged (<plugin>))` and is not pulled.
+- the checkout is behind `origin/main` and has no commits of its own that `origin/main` lacks. A diverged checkout is reported as `skipped: dotfiles (diverged from origin/main)`. The oh-my-zsh and plugin clones follow the same rule: a clone with local commits is reported as `skipped: oh_my_zsh (diverged)` or `skipped: zsh_plugins (diverged (<plugin>))` and is not pulled. When one plugin is behind and another has diverged, the plugin is upgraded and the detail names the other: `<plugin> <N> commits (diverged: <plugin>)`; when all behind plugins have diverged, the item is `skip diverged (<plugins>)`.
 
 Otherwise it is reported as `skipped: dotfiles (not on main)` or `(local changes)` and left alone. This keeps the update from touching work in progress. The update is `git pull --ff-only`: it never merges.
 
@@ -188,7 +189,7 @@ After a successful pull, `install.sh --upgrade` restarts once from the new code 
 
 ### What `--upgrade` does with the other components
 
-Each outdated component is upgraded in turn; one failure does not stop the others (it prints `failed: <id>` and the exit code is 1). Components that are not installed are left out silently. After the upgrades, the notices are printed again and the update cache is removed. See the "Upgrade" column below for the method of each component.
+Each outdated component is upgraded in turn; one failure does not stop the others (it prints `failed: <id>` and the exit code is 1). Components that are not installed are left out silently. Before it starts, `--upgrade` takes `check.lock` and waits up to 60 s (`DOTFILES_UPDATE_LOCK_WAIT`, in seconds) for a background look to end (it prints `note: waiting for a running update check` when it has to wait), so the look does not rewrite the cache this run removes. On timeout it prints `note: update check still running, lock not taken` and continues. After the upgrades, the notices are printed again and the update cache is removed. See the "Upgrade" column below for the method of each component.
 
 ## Software components
 
@@ -198,8 +199,8 @@ Each outdated component is upgraded in turn; one failure does not stop the other
 
 | Component | Purpose | Location | Installed with | Version check | Upgrade |
 |---|---|---|---|---|---|
-| apt `universe` | Repository that holds some packages (for example `eza`) | `/etc/apt/` | `add-apt-repository` on Ubuntu-family systems; `skipped` on Debian | none | not upgraded |
-| apt packages | Base utilities, listed in `packages/apt.txt`: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl make gcc xclip` (`make` and `gcc` build the neovim plugins, `xclip` gives neovim the system clipboard: the kickstart.nvim prerequisites) | system | one `apt-get install -y` for the missing ones | none | notice only: `N apt packages upgradable (sudo apt upgrade)` |
+| apt `universe` | Repository that holds some packages (for example `eza`) | `/etc/apt/` | `add-apt-repository` (package `software-properties-common`, present on the desktop and server images of the target systems) on Ubuntu-family systems; `skipped` on Debian | none | not upgraded |
+| apt packages | Base utilities, listed in `packages/apt.txt`: `git jq zip unzip python3 fzf zsh ncdu duf ripgrep fd-find bat ranger zoxide eza glances iotop lsof rsync curl make gcc xclip` (`make` and `gcc` build the neovim plugins, `xclip` gives neovim the system clipboard: the kickstart.nvim prerequisites) | system | one `apt-get install -y` for the missing ones; `unzip` is there because the bun installer needs it | none | notice only: `N apt packages upgradable (sudo apt upgrade)` |
 | `bat` and `fd` links | Short command names for `batcat` and `fdfind` | `~/.local/bin/bat`, `~/.local/bin/fd` | symlinks, only when the target exists and the name is free (an existing file or other link is never replaced) | none | not upgraded |
 | GitHub CLI (`gh`) | GitHub from the shell | system | official GitHub apt repo (keyring in `/etc/apt/keyrings`, source in `/etc/apt/sources.list.d/`) | none | with apt (not checked) |
 | Docker | Containers | system | official Docker apt repo (`docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin`), only if `docker` is missing from `PATH`; adds the user to the `docker` group. An existing Docker is never touched | none | not upgraded |
@@ -217,16 +218,16 @@ Order is the install order (`ENV_TOOLS`); `serena` needs `uv` before it.
 | `herdr-core` (`hc`) | Core of herdr | `~/.local/bin/herdr-core` | official installer script | `herdr-core --version` against `https://releases.herdr.dev/core/latest.json` | re-runs the installer |
 | `opencode` | Coding agent CLI | `~/.opencode/bin/opencode` | official installer script (`--no-modify-path`) | `opencode --version` against `https://opencode.ai/update/api/latest/cli/npm` | re-runs the installer |
 | `uv` | Python package and tool manager | `~/.local/bin/uv` | official installer script (`UV_NO_MODIFY_PATH=1`) | `uv --version` against the latest GitHub release of `astral-sh/uv` | re-runs the installer |
-| `serena` | Code navigation MCP server (`serena-agent`); the `agents` component needs `serena` and `serena-hooks` | `~/.local/bin/serena`, `~/.local/bin/serena-hooks` (uv tool) | `uv tool install --python 3.13 --prerelease allow serena-agent` | `uv tool list` against PyPI: the newest non-yanked release by upload time, prereleases included; any different version counts as an update | `uv tool upgrade --prerelease allow serena-agent` |
+| `serena` | Code navigation MCP server (`serena-agent`); the `agents` component needs `serena` and `serena-hooks` | `~/.local/bin/serena`, `~/.local/bin/serena-hooks` (uv tool) | `uv tool install --python 3.13 --prerelease allow serena-agent` | `uv tool list` against PyPI: the newest non-yanked release by upload time, prereleases included; an update is reported when that version differs from the installed one and is not numerically older (an older backport uploaded last is ignored). Releases that `uv` cannot resolve are a known limit of this check | `uv tool upgrade --prerelease allow serena-agent` |
 | `bun` | JavaScript runtime | `~/.bun/bin/bun` | official installer script, run with `SHELL=/bin/sh` so it does not edit `~/.zshrc` | `bun --version` against the latest GitHub release of `oven-sh/bun` | re-runs the installer |
-| `nvm` | Node version manager | `~/.nvm` | official nvm script of the latest release (`PROFILE=/dev/null`), then `nvm install --lts` | `nvm --version` against the latest GitHub release of `nvm-sh/nvm` | re-runs the installer, then `nvm install --lts` |
+| `nvm` | Node version manager | `~/.nvm` | official nvm script of the latest release (`PROFILE=/dev/null`), then `nvm install --lts` only when no Node LTS is installed | `nvm --version` against the latest GitHub release of `nvm-sh/nvm` | re-runs the installer; installs an LTS only when none exists (otherwise the Node LTS item upgrades Node) |
 | `tree-sitter` | tree-sitter CLI (needed by nvim-treesitter) | the global bin dir of the nvm default Node (`nvm which default`) | `npm install -g tree-sitter-cli` with that Node, never sudo; fails when nvm or its default Node is missing | `tree-sitter --version` against the `version` field of `registry.npmjs.org/tree-sitter-cli/latest`; silent when not installed | re-runs `npm install -g tree-sitter-cli`; kept across Node LTS upgrades by `--reinstall-packages-from=current` |
 | `neovim` | Editor | system (`tools/install-nvim.sh`, removes the apt package; asks for sudo) | pinned version (`NVIM_VERSION` in `tools/neovim.sh`) | `--check`: installed against the pin (no network). Update check: a notice when upstream has a newer release | pinned: reinstalled only when the version differs from the pin; a newer release is a notice |
 | `lazygit` | Git terminal UI | `~/.local/bin/lazygit` | GitHub release asset for the architecture, checksum verified | `lazygit --version` against the latest GitHub release of `jesseduffield/lazygit` | re-installs the release asset |
 | `lazydocker` | Docker terminal UI | `~/.local/bin/lazydocker` | GitHub release asset, checksum verified | `lazydocker --version` against the latest release of `jesseduffield/lazydocker` | re-installs the release asset |
 | `procs` | Process viewer | `~/.local/bin/procs` | GitHub release asset (no checksum published) | `procs --version` against the latest release of `dalance/procs` | re-installs the release asset |
 | `glow` | Markdown reader | `~/.local/bin/glow` | GitHub release asset, checksum verified; only `~/.local/bin/glow` counts as installed; a snap (`/snap/bin/glow`) or system (apt, other) glow is reported as drift and never removed | `glow --version` against the latest release of `charmbracelet/glow` | re-installs the release asset |
-| Node LTS | Node runtime (update only: it is installed by the `nvm` step) | `~/.nvm/versions/node/` | `nvm install --lts` | `nvm version "lts/*"` against `nvm version-remote --lts`; silent without nvm or an installed LTS | `nvm install --lts --reinstall-packages-from=current`, then `nvm alias default 'lts/*'`: global npm packages move to the new Node and new shells use it |
+| Node LTS | Node runtime (update only: it is installed by the `nvm` step) | `~/.nvm/versions/node/` | `nvm install --lts` | `nvm version "lts/*"` against `nvm version-remote --lts`; silent without nvm or an installed LTS | `nvm install --lts --reinstall-packages-from=current`, then `nvm alias default 'lts/*'`: global npm packages move to the new Node and new shells use it. When nvm and Node are both outdated, one `--upgrade` installs the new LTS once, through this item, with the packages carried over (so `tree-sitter-cli` follows) |
 
 No tool needs an always-upgrade run: every checked tool compares versions. `claude` is excluded because it updates itself.
 
@@ -304,7 +305,7 @@ git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.
 | Prompt appears in every shell | You did not answer. Answer `n` to dismiss, or `y` to upgrade. A timeout keeps the list. |
 | `skipped: dotfiles (not on main)`, `(local changes)`, `(diverged from origin/main)` | The checkout is not in a state the installer may update. Switch to `main`, commit or stash tracked changes, or reconcile with `origin/main` by hand. |
 | New `GITHUB_TOKEN` or changed token, but shells still fail | Open shells keep the old environment. Open a new shell, or `export GITHUB_TOKEN=...` in the current one, then run `./install.sh --check-updates`. |
-| Another check or prompt seems stuck | A second `--check-updates` running at the same time does nothing (it holds `check.lock`). Wait for the first to end. A lock is released when its process ends; a stale file is harmless. |
+| Another check or prompt seems stuck | A second `--check-updates` running at the same time does nothing (it holds `check.lock`). Wait for the first to end. `--upgrade` waits up to 60 s for the running one, then continues without the lock. A lock is released when its process ends; a stale file is harmless. |
 | `--upgrade` asks for the sudo password after a pull | The pull changed the repo and the restarted run applies the normal install first; a new apt package or step may need root. |
 | `--check` says `drift: tool_nvm (apt nodejs also installed)` | Remove the apt package by hand: `sudo apt-get remove nodejs npm`. |
 | `failed: <id>` after `--upgrade` | Run `./install.sh --upgrade` again (a plain `./install.sh` only installs missing tools); the exit code was 1. Other components were still upgraded. |
