@@ -167,16 +167,22 @@ test_opencode_binding() {
 
 | Agent | mode | model | permissions, in order |
 |---|---|---|---|
-| `architect` | primary | `@ARCHITECT@` | edit: `*` deny, `docs/**` allow, `*.md` allow; subagent: `*` deny, `general` / `explore` / `reviewer` allow; READ-SHELL |
+| `architect` | primary | `@ARCHITECT@` | edit: `*` deny, `docs/**` allow, `*.md` allow; subagent: `*` deny, `general` / `explore` / `reviewer` allow; READ-SHELL; READ-SERENA |
 | `general` | subagent | `@WORKER@` | subagent `*` deny |
-| `explore` | subagent | `@WORKER@` | edit `*` deny; subagent `*` deny; READ-SHELL |
-| `reviewer` | subagent | `@ARCHITECT@` | edit `*` deny; subagent `*` deny; READ-SHELL |
+| `explore` | subagent | `@WORKER@` | edit `*` deny; subagent `*` deny; READ-SHELL; READ-SERENA |
+| `reviewer` | subagent | `@ARCHITECT@` | edit `*` deny; subagent `*` deny; READ-SHELL; READ-SERENA |
 | `title` | (none) | `@WORKER@` | (none) |
 
 READ-SHELL, in order (use the corrections of Task 1 if any):
 - ask `*`
 - allow `ls *`, `cat *`, `head *`, `tail *`, `grep *`, `rg *`, `wc *`, `pwd`, `git status *`, `git diff *`, `git log *`, `git show *`, `git rev-parse *`, `git fetch *`, `git branch *`, `git switch *`, `git add *`, `git commit *`, `gh issue *`, `gh pr *`
 - ask `*>*`, `*$(*`, ``*`*``, `git branch -D *`, `gh issue delete *`, `gh pr close *`
+
+READ-SERENA, in order (added after Task 1: `edit` rules do not cover MCP tools, so Serena could edit code for a read-only agent). The action is `serena_<tool>`, the resource is `*`:
+- deny `serena_*`
+- allow `find_declaration`, `find_implementations`, `find_referencing_symbols`, `find_symbol`, `get_diagnostics_for_file`, `get_symbols_overview`, `initial_instructions`, `list_memories`, `read_memory`, `search_for_pattern`
+
+Both MCP servers keep code mode (no `codemode` key): the same rules apply inside `execute`.
 
 `policy`, in order (action `shell`):
 - ask `git push*`, `git -C * push*`, `gh pr merge*`, `gh release create*`, `gh release edit*`, `gh release delete*`, `gh release upload*`, `gh workflow run*`, `gh secret set*`, `gh secret delete*`, `gh secret remove*`, `gh variable set*`, `gh variable delete*`, `gh api*`, `mvn *deploy*`, `./mvnw *deploy*`, `docker push*`
@@ -218,6 +224,16 @@ test_template_policy_covers_claude_ask_list() {
 
 test_template_denies_come_after_asks() {
   jq -e '[.policy[].effect] | index("deny") > rindex("ask")' "$T" >/dev/null || fail "policy order"
+}
+
+# `edit` rules do not cover MCP tools: without these rules a read-only agent edits code through Serena.
+test_template_read_only_agents_cannot_write_through_serena() {
+  local a
+  for a in architect explore reviewer; do
+    assert_eq '["serena_*:deny","serena_find_declaration:allow","serena_find_implementations:allow","serena_find_referencing_symbols:allow","serena_find_symbol:allow","serena_get_diagnostics_for_file:allow","serena_get_symbols_overview:allow","serena_initial_instructions:allow","serena_list_memories:allow","serena_read_memory:allow","serena_search_for_pattern:allow"]' \
+      "$(jq -c --arg a "$a" '[.config.agents[$a].permissions[] | select(.action | startswith("serena_")) | "\(.action):\(.effect)"]' "$T")" "serena rules of $a"
+  done
+  jq -e 'all(.config.agents.general.permissions[]; .action | startswith("serena_") | not)' "$T" >/dev/null || fail "general must keep the Serena write tools"
 }
 
 test_serena_override_is_not_claude_context() {

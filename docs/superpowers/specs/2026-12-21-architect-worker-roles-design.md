@@ -136,6 +136,8 @@ The other managed agents (the policy block always follows): [call]
 | `explore` | deny | as the architect | deny |
 | `reviewer` | deny | as the architect | deny |
 
+`edit` rules do not cover MCP tools: in the live check the architect changed a file through Serena's `replace_content`. So `architect`, `explore` and `reviewer` also deny `serena_*` and then allow a list of Serena read tools. `query_project` is not in the list, because it shows the user's other projects; exploring another codebase goes to `general`. [call]
+
 ### 6.2 Policy for all managed agents
 
 Equivalent of the irreversible-operations guard and the push policy:
