@@ -83,6 +83,19 @@ test_rule9_is_operational() {
   assert_contains "$body" 'Tests encode WHY behavior matters' "rule 9 keeps intent sentence"
 }
 
+test_dev_git_rules_guard_merge_and_fresh_main() {
+  cd "$REPO_ROOT"
+  local body s
+  body="$(awk '/^# Git and PR rules/{f=1;next} f&&/^# /{exit} f' profiles/dev.md)"
+  for s in 'The agent never merges' 'gh pr view <n> --json state' 'Only on a confirmed merge' \
+           'Never infer a merge from silence'; do
+    assert_contains "$body" "$s" "merge guard"
+  done
+  for s in 'Before creating a task branch' 'git pull --ff-only' 'stop and report'; do
+    assert_contains "$body" "$s" "fresh main at task start"
+  done
+}
+
 test_rule3_scopes_improvements_to_changed_code() {
   cd "$REPO_ROOT"
   local body
