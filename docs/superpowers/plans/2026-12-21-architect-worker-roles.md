@@ -10,6 +10,13 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-21-architect-worker-roles-design.md`
 
+## Execution status
+
+- Design and plan approved by the user on 2026-12-21. Execution: subagent-driven, on branch `design/33-architect-worker-roles`, local commits only.
+- The user approved the live checks on their OpenRouter account, within the limits of Task 1 and one similar run in Task 5.
+- Task issues: Task 1 = #86, Task 2 = #87, Task 3 = #88, Task 4 = #89, Task 5 = #90. Their checklists are the source of truth for progress.
+- The spike configs under `/tmp` may be gone after a reboot. They are a convenience: Task 3 holds every value needed to rebuild them.
+
 ## Global Constraints
 
 - Claude Code behavior does not change: in the text it loads, only role names and built-in tool names may differ.
