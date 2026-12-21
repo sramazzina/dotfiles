@@ -4,8 +4,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 fail() { echo "  ASSERT: $*" >&2; return 1; }
 
 setup_home() {
-  # never let the host token reach shims or logs; tests that need one set it inline
-  unset GITHUB_TOKEN
+  # never let host secrets reach shims, logs or the installer; tests that need one set it inline
+  unset GITHUB_TOKEN CONTEXT7_API_KEY
   # XDG_* from the developer's shell would point tool state at the real config dirs; unset means $HOME/.config etc.
   unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_STATE_HOME XDG_CACHE_HOME XDG_BIN_HOME
   TEST_HOME="$(mktemp -d)"
