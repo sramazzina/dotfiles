@@ -178,6 +178,8 @@ READ-SHELL, in order (use the corrections of Task 1 if any):
 - allow `ls *`, `cat *`, `head *`, `tail *`, `grep *`, `rg *`, `wc *`, `pwd`, `git status *`, `git diff *`, `git log *`, `git show *`, `git rev-parse *`, `git fetch *`, `git branch *`, `git switch *`, `git add *`, `git commit *`, `gh issue *`, `gh pr *`
 - ask `*>*`, `*$(*`, ``*`*``, `git branch -D *`, `gh issue delete *`, `gh pr close *`
 
+READ-SHELL as given is the shell of the `architect`. `explore` and `reviewer` are read-only, so they use it without `git switch *`, `git add *` and `git commit *`: those three fall back to `*` ask for them (added after the final review, R12).
+
 READ-SERENA, in order (added after Task 1: `edit` rules do not cover MCP tools, so Serena could edit code for a read-only agent). The action is `serena_<tool>`, the resource is `*`:
 - deny `serena_*`
 - allow `find_declaration`, `find_implementations`, `find_referencing_symbols`, `find_symbol`, `get_diagnostics_for_file`, `get_symbols_overview`, `initial_instructions`, `list_memories`, `read_memory`, `search_for_pattern`
@@ -188,7 +190,7 @@ Both MCP servers keep code mode (no `codemode` key): the same rules apply inside
 - ask `git push*`, `git -C * push*`, `gh pr merge*`, `gh release create*`, `gh release edit*`, `gh release delete*`, `gh release upload*`, `gh workflow run*`, `gh secret set*`, `gh secret delete*`, `gh secret remove*`, `gh variable set*`, `gh variable delete*`, `gh api*`, `mvn *deploy*`, `./mvnw *deploy*`, `docker push*`
 - deny `gh repo delete*`, and for each of `main` and `master`: `git push*--force*<b>*`, `git push*<b>*--force*`, `git push* -f*<b>*`, `git push*<b>* -f*`, `git push*+<b>*`
 
-`subagentPolicy`: deny `git push*`, `git -C * push*`. It also covers `reviewer`, which never pushes either.
+`subagentPolicy`, in order: deny `git push*`, `git -C * push*`, `*=* git push*`, `*=* git -C * push*`. It also covers `reviewer`, which never pushes either. The last two catch a push with a leading assignment (`HUSKY=0 git push origin feature`): opencode keeps leading assignments in the matched text, so the first two do not match it (observed live, R13).
 
 Each agent except `title` has a one- or two-sentence `system` text with its role; the architect's says that it never edits code and never passes `model` to the subagent tool; the others say that they do the task themselves and report back.
 

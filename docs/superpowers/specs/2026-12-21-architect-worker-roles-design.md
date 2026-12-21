@@ -133,8 +133,8 @@ The other managed agents (the policy block always follows): [call]
 | Agent | edit | shell | subagent |
 |---|---|---|---|
 | `general` | allow | allow | deny |
-| `explore` | deny | as the architect | deny |
-| `reviewer` | deny | as the architect | deny |
+| `explore` | deny | as the architect, but `git switch`, `git add` and `git commit` ask | deny |
+| `reviewer` | deny | as the architect, but `git switch`, `git add` and `git commit` ask | deny |
 
 `edit` rules do not cover MCP tools: in the live check the architect changed a file through Serena's `replace_content`. So `architect`, `explore` and `reviewer` also deny `serena_*` and then allow a list of Serena read tools. `query_project` is not in the list, because it shows the user's other projects; exploring another codebase goes to `general`. [call]
 
@@ -144,7 +144,7 @@ Equivalent of the irreversible-operations guard and the push policy:
 
 - Deny: `gh repo delete`; a force push that names `main` or `master`.
 - Ask: every other `git push`, and the `ask` list in `agents/claude/settings.fragment.json` (merge, releases, deploy, `docker push`, workflow runs, secrets, variables), plus `gh api`.
-- Worker agents: deny every `git push`. Rule 16 already says that they never push.
+- Worker agents: deny every `git push`, also with a leading assignment or `env` (`HUSKY=0 git push ...`): opencode keeps the assignment in the matched text, so the rules `*=* git push*` and `*=* git -C * push*` follow `git push*` and `git -C * push*`. Rule 16 already says that they never push.
 
 Difference from Claude Code: the guard script reads the push destination and lets feature-branch pushes through. Patterns cannot do that reliably, so in opencode every architect push asks. Rule 16 keeps pushes few. [call]
 

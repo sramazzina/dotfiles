@@ -89,9 +89,6 @@
           { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
           { "action": "shell", "resource": "git fetch *", "effect": "allow" },
           { "action": "shell", "resource": "git branch *", "effect": "allow" },
-          { "action": "shell", "resource": "git switch *", "effect": "allow" },
-          { "action": "shell", "resource": "git add *", "effect": "allow" },
-          { "action": "shell", "resource": "git commit *", "effect": "allow" },
           { "action": "shell", "resource": "gh issue *", "effect": "allow" },
           { "action": "shell", "resource": "gh pr *", "effect": "allow" },
           { "action": "shell", "resource": "*>*", "effect": "ask" },
@@ -136,9 +133,6 @@
           { "action": "shell", "resource": "git rev-parse *", "effect": "allow" },
           { "action": "shell", "resource": "git fetch *", "effect": "allow" },
           { "action": "shell", "resource": "git branch *", "effect": "allow" },
-          { "action": "shell", "resource": "git switch *", "effect": "allow" },
-          { "action": "shell", "resource": "git add *", "effect": "allow" },
-          { "action": "shell", "resource": "git commit *", "effect": "allow" },
           { "action": "shell", "resource": "gh issue *", "effect": "allow" },
           { "action": "shell", "resource": "gh pr *", "effect": "allow" },
           { "action": "shell", "resource": "*>*", "effect": "ask" },
@@ -197,6 +191,8 @@
   ],
   "subagentPolicy": [
     { "action": "shell", "resource": "git push*", "effect": "deny" },
-    { "action": "shell", "resource": "git -C * push*", "effect": "deny" }
+    { "action": "shell", "resource": "git -C * push*", "effect": "deny" },
+    { "action": "shell", "resource": "*=* git push*", "effect": "deny" },
+    { "action": "shell", "resource": "*=* git -C * push*", "effect": "deny" }
   ]
 }

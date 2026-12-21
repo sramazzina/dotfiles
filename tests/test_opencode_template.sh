@@ -121,6 +121,29 @@ test_effect_worker_shell() {
   expect_effects general shell deny 'git push origin feature' 'git -C . push' 'gh repo delete x/y' 'git push --force origin main'
 }
 
+# opencode keeps leading assignments (and `env`) in the text it matches, so `git push*` alone lets a prefixed push through.
+test_effect_prefixed_push_is_denied_for_workers() {
+  render_rules
+  local a
+  for a in general explore reviewer; do
+    expect_effects "$a" shell deny 'HUSKY=0 git push origin feature' 'A=1 B=2 git push' 'env HUSKY=0 git push' 'HUSKY=0 git -C . push'
+  done
+  # The deny must not catch work that only has an assignment or `=` in its text.
+  expect_effects general shell allow 'FOO=1 ./run-tests.sh' 'git commit -m "fix: x=1"'
+  # The architect asks for a push, prefixed or not.
+  expect_effects architect shell ask 'HUSKY=0 git push origin feature'
+}
+
+# A read-only agent changes nothing, so it must not stage, commit or switch branch without a dialog; the architect may.
+test_effect_read_only_agents_ask_before_changing_git_state() {
+  render_rules
+  local a
+  for a in explore reviewer; do
+    expect_effects "$a" shell ask 'git switch x' 'git add a' 'git commit -m x'
+  done
+  expect_effects architect shell allow 'git switch x' 'git add a' 'git commit -m x'
+}
+
 test_effect_edit() {
   render_rules
   expect_effects architect edit deny src/a.sh

@@ -45,6 +45,8 @@ Checked on 2026-12-21 with opencode 2.6.6 (`--standalone`), Serena 2.1.0, a toy 
   - architect, ask: `./run-tests.sh`, `touch a.sh`, `ls && touch a.sh`, `echo x > a.sh`, `cat a > b`, ``git log `id` ``, `git push origin feature`, `git -C . push`, `gh pr merge 1`, `gh api repos/x/y`.
   - architect, deny: `git push --force origin main`, `git push origin main -f`, `git push origin +main`, `gh repo delete x/y`.
   - general, allow: `touch a.sh`, `./run-tests.sh`. general, deny: `git push origin feature`, `gh repo delete x/y`. general, ask: `docker push img`, `mvn deploy`.
+  - Leading assignments (verified live 2026-12-21, 2.6.6): opencode keeps them in the matched text. With only `git push*` and `git -C * push*` denied, `general` ran `HUSKY=0 git push origin feature` without a dialog and the branch reached the remote. With `*=* git push*` and `*=* git -C * push*` added, the same call is `permission.rejected` and the remote stays unchanged; `FOO=1 ./run-tests.sh` still runs without a dialog.
+  - `explore` and `reviewer` have no allow rule for `git switch`, `git add` and `git commit`: `git commit --allow-empty -m x` from `reviewer` asks and, after a reject, nothing is committed (`general` commits without a dialog).
   - The stubs logged only the allowed `gh issue view 1`; no denied or rejected command reached a stub, and the bare remote kept only `main` at the initial commit.
 
 **MCP write tools and the `edit` rules (tested 2026-12-21)**
