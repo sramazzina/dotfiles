@@ -33,8 +33,8 @@ run_install() {
   [ "${INSTALL_ALL:-}" = 1 ] && only=()
   local safe=0
   for a in "$@"; do
-    case "$a" in --only|--enable-dev) only=() ;; esac
-    case "$a" in --only|--check|--dry-run|--enable-dev) safe=1 ;; esac
+    case "$a" in --only|--enable-dev|--enable-opencode) only=() ;; esac
+    case "$a" in --only|--check|--dry-run|--enable-dev|--enable-opencode) safe=1 ;; esac
   done
   # A full install on the host PATH would run the real installers (network) against the test home.
   # ALLOW_FULL_INSTALL=1 is for a test that proves the install stops before any installer runs.
