@@ -215,4 +215,6 @@ History:
 - #33 closed with the pilot results in a comment.
 - The `--check` context7 parked minor is solved by #92 once #93 is merged.
 
-**Next:** user merges PR #93, then delete the branch locally and on the remote, pull `main`. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list (item 4); `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
+**PR #93 merged** (`0755232`), #92 closed; branch deleted locally and on the remote; `main` and the installed clone `~/.dotfiles` pulled to `0755232`.
+
+**Next:** nothing assigned. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list (item 4); `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
