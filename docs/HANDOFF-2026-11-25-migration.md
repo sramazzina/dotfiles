@@ -174,7 +174,7 @@ History:
 - The token has no `admin:public_key` scope, so the registered keys cannot be listed from here.
 - To fix (user): register the chosen key on GitHub, point `IdentityFile` in `~/.ssh/config` to it, check `ssh -T git@github.com` answers "Hi sramazzina!", then push. Fallback for a single push without config changes: `git -c credential.helper='!gh auth git-credential' push https://github.com/sramazzina/dotfiles.git main`.
 
-## Session 2026-12-16/21 (#63 done, PR #83 merged; next: #82 zinit)
+## Session 2026-12-16/21 (#63 done, PR #83 merged; #82 closed, oh-my-zsh stays)
 
 - **#63 closed** by PR #83 (squash `01c7067`), with task issues #74–#81. Plan: `docs/superpowers/plans/2026-12-16-update-check-followups.md`. Branch deleted locally and on the remote; local `main` pulled.
 - Delivered: nvm upgrade leaves the Node LTS to `tool_node_lts` (global npm packages and default alias follow); serena ignores a numerically older PyPI upload; diverged zsh plugins named next to behind ones; `--upgrade` takes `check.lock` (waits up to 60 s, `DOTFILES_UPDATE_LOCK_WAIT`) and children do not inherit fd 9; the background check honours the global `core.sshCommand` (includes followed); hook tests wait for the prompt; README/manual pass.
@@ -185,6 +185,8 @@ History:
 - sera01 installed clone `~/.dotfiles` pulled on 2026-12-21 (#63 fixes active); `--check` aligned, 33 ok. Updates available, not applied: opencode 2.6.6, uv 0.14.0, bun 1.5.0, oh-my-zsh (4 commits). Other machines: the daily update check offers the new version.
 - Conversation rule: `AskUserQuestion` text is conversation, so it is in Italian (memory `ask-user-in-italian`).
 
-**Next:** #82, replace oh-my-zsh with zinit. The user deferred it until after the #63 merge, so it is now unblocked. Nothing is started. Begin with `superpowers:brainstorming`: theme replacement (robbyrussell), plugin declaration, zinit updates in the update check (`oh_my_zsh`, `zsh_plugins` ids in `lib/env.sh`), migration of machines with `~/.oh-my-zsh`. Upstream checked 2026-12-16: `zdharma-continuum/zinit`, active, v3.17.1, MIT. Keep the SDKMAN lines last in `.zshrc` (user requirement, tested).
+**#82 closed as not planned (2026-12-21):** the user keeps oh-my-zsh. The reasons are in the closing comment of the issue. No code changed. The local startup benchmark was stopped before it gave results.
+
+**Next:** nothing is assigned; the user picks from the list below.
 
 **Also open (user picks):** #14 next project; #29; #30; unification list (item 4); the MCP test failures; older parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
