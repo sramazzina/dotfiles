@@ -43,7 +43,8 @@ test_template_read_only_agents_cannot_write_through_serena() {
 
 test_serena_override_is_not_claude_context() {
   local args; args="$(jq -r '.servers[] | select(.name=="serena") | .agents.opencode.args | join(" ")' "$REPO_ROOT/mcp/servers.json")"
-  assert_contains "$args" "--context" "context flag"
+  assert_contains "$args" "--context ide" "context flag"
+  assert_contains "$args" "--agent-interface tools" "interface flag (Serena's default is the REPL)"
   assert_contains "$args" "--project-from-cwd" "project flag"
   assert_not_contains "$args" "claude-code" "context"
 }

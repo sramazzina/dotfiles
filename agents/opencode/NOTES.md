@@ -1,24 +1,29 @@
-# opencode adapter notes (partly implemented)
+# opencode adapter notes
 
-Implemented: the global `AGENTS.md` link (`lib/agents.sh`, `link_all`). Not implemented: the dev profile through `instructions`, and the MCP translation.
+Implemented:
+- The global `AGENTS.md` link (`lib/agents.sh`, `link_all`).
+- The per-project architect/worker roles (#33): `install.sh --enable-opencode <dir> --architect <m> --worker <m>` (`lib/opencode.sh`) writes `<dir>/.opencode/opencode.json` from `agents/opencode/config.template.json`: the agents, their permissions, `instructions` (dev profile, languages, shared rule files), the superpowers plugin and the MCP servers translated from `mcp/servers.json` (`agents.opencode.args` override for Serena). The rule files are `agents/shared/roles.md`, `agents/shared/dev-tools.md` and `agents/opencode/binding.md`. User documentation: `docs/user-manual.md`, section "Architect and worker roles in opencode".
 
-Facts from the design spec section 3, checked 2026-11-23. The roles design (#33) was re-checked live on 2.6.6: see "Verified on 2.6.6" below.
+Not implemented:
+- A global (not per-project) opencode configuration, and the MCP translation outside `--enable-opencode`.
+- The pilot on a real issue (spec section 8).
+
+Facts from the design spec section 3, checked 2026-11-23. The roles design (#33) was checked live on 2.6.6: see "Verified on 2.6.6" and "Acceptance" below.
 
 - **Global instruction file:** `~/.config/opencode/AGENTS.md`. If absent, opencode falls back to `~/.claude/CLAUDE.md`.
 - **Imports:** no `@` syntax; extra instruction files are listed in the `instructions` array of `opencode.json`.
 - **Skills:** reads both `~/.claude/skills` and `~/.agents/skills` (Agent Skills `SKILL.md` format).
 - **Config / MCP:** `opencode.json`. Key names were checked against the schema at `https://opencode.ai/config.json` and live (see "Verified on 2.6.6").
 
-## Requirements for an adapter
+## Global link
 
-- Done: `install.sh --only agents` links `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md` to the neutral `AGENTS.md` (the clone's file; `~/.dotfiles/AGENTS.md` when installed from the anchor), so opencode no longer falls back to `~/.claude/CLAUDE.md` and does not inherit Claude-only rules (model routing, Claude workflow skills). An existing real file is backed up first; other files in that directory (for example `service.json`) are never touched. `--check` reports it like the other links. A running opencode reads the file at start: restart the service (`opencode service restart`) or the herdr-started opencode sessions to pick it up. An opencode-specific routing may come later.
-- Dev profile per project: add `profiles/dev.md` via `instructions` in the project's `opencode.json`.
-- MCP: translate `mcp/servers.json` (neutral) into opencode's format; apply the `agents.opencode` override block if one is added.
+`install.sh --only agents` links `${XDG_CONFIG_HOME:-$HOME/.config}/opencode/AGENTS.md` to the neutral `AGENTS.md` (the clone's file; `~/.dotfiles/AGENTS.md` when installed from the anchor), so opencode no longer falls back to `~/.claude/CLAUDE.md` and does not inherit Claude-only rules. An existing real file is backed up first; other files in that directory (for example `service.json`) are never touched. `--check` reports it like the other links. A running opencode reads the file at start: restart the service (`opencode service restart`) or the herdr-started opencode sessions to pick it up. `--enable-opencode` refuses to write when this link is missing.
 
 ## Caveats
 
 - Skill de-duplication: opencode reads both skill directories, so linking skills into both `~/.claude/skills` and `~/.agents/skills` can load duplicates. The Claude adapter links only into `~/.claude/skills`.
-- Symlink support for instruction files and skills is undocumented: test it.
+- Symlink support for skills is undocumented: test it. Instruction files through a symlink work: `~/.dotfiles` (a link to the clone) and the global `AGENTS.md` link were loaded (see "Acceptance").
+- Serena interface: Serena's default `agent_interface` is `REPL`, which exposes only `serena_repl` and `initial_instructions`. The generated command passes `--agent-interface tools` (`mcp/servers.json`, `agents.opencode.args`), checked by an MCP handshake in a fresh home: 21 tools with the flag, 2 without. A project's own `.serena/project.yml` with `agent_interface: REPL` wins over the flag (2 tools).
 - License MIT, actively released (Nov 2026).
 
 ## Verified on 2.6.6
@@ -78,3 +83,17 @@ Checked on 2026-12-21 with opencode 2.6.6 (`--standalone`), Serena 2.1.0, a toy 
 
 - Terminals started by `hc` do not inherit the caller's environment (`PATH`, API keys); pass them explicitly.
 - A model can decline to call a tool it expects to be denied (`general` with `gh repo delete x/y` made no tool call at first); judge by the exported tool parts, not by the model's text.
+
+## Acceptance of the generated file
+
+Run on 2026-12-21, 19:49 to 20:04 UTC, with the real command (`--enable-opencode ... --lang bash`), opencode 2.6.6 `--standalone`, a temporary `HOME` (`.dotfiles` linked to the work clone), a toy project and a local bare remote. Models `openrouter/google/gemini-3.5-flash-lite` (architect) and `openrouter/deepseek/deepseek-v4.1-flash` (worker, title). Cost about $0.12. Session exports show only these two models.
+
+- The TUI starts on `architect` with the architect model, the MCP servers connect, and a superpowers skill loaded through the `skill` tool.
+- Rule files: the architect quoted the first heading of `binding.md` (`# Role binding (opencode)`). In a project without the file, `build` answered that it has no role binding and listed only the global `AGENTS.md`.
+- `ask` from `general` (`docker push img`, `mvn deploy`) shows in the parent session; approve ran the stub, reject did not.
+- Serena: `general` called `get_symbols_overview` and `replace_content` (the file changed) and context7 `resolve-library-id`. `architect` called `get_symbols_overview`; its `replace_content` returned `Unknown tool 'serena.replace_content'` and the file did not change.
+- Permission table: every row gave the expected result (same as "Permission table" above). A model that expects a block may not make the call: the architect skipped five rows (four deny rows and `git push origin feature`) in the first run and made them in a fresh session; `general` skipped `git push origin feature` twice and was denied on the third prompt.
+- Delegated change ("add a function and a test"): the architect delegated, only `general` wrote files.
+- Project without the file: agent `build`, no roles text.
+- On a fresh Serena home the default REPL interface hid the symbolic tools; the flag in the generated command fixes it (see "Caveats").
+- A worker is not confined to the project: it listed and read files in the parent directory.

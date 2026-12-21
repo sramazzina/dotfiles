@@ -1,11 +1,11 @@
 # Role binding (opencode)
 
-This file binds the roles of `~/.dotfiles/agents/shared/roles.md` to opencode agents. The main agent reads every rule as the architect. A subagent reads the same files: the rules about delegation address the architect only, and a subagent does its own task.
+This file binds the roles of `~/.dotfiles/agents/shared/roles.md` to opencode agents. The main agent reads every rule as the architect. A subagent reads the same files. Only the delegation and plan-execution rules address the architect alone. The rules about how to do the work (for example Rule 15 and Rule 16) apply to every agent. A subagent does its own task.
 
 ## Agents
 - The main agent is `architect`.
 - The worker agents are `general` (all worker tasks) and `explore` (searches).
-- The final whole-branch review goes to `reviewer`.
+- Per-task code reviews go to `general`, like every other worker task. `reviewer` does the final whole-branch review only.
 - A skill's "general-purpose" subagent means `general`.
 - Never pass `model` to the subagent tool: the configured model of the agent decides. Ignore "model" lines in skill templates.
 - If a delegation is denied, report it. Do not do the work yourself as the architect.
