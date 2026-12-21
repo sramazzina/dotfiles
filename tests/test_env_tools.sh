@@ -91,13 +91,13 @@ test_neovim_missing_installs_pinned_version() {
   env_ready ubuntu debian noble; make_tools_ok
   rm "$TEST_HOME/bin/nvim"
   run_tools
-  assert_eq 1 "$(grep -c '^nvim-script -v 0.12.7 --remove-apt$' "$TEST_HOME/calls.log")" "called once with the pin"
+  assert_eq 1 "$(grep -c '^nvim-script -v 0.13.0 --remove-apt$' "$TEST_HOME/calls.log")" "called once with the pin"
   assert_contains "$OUT" "changed: tool_neovim" "neovim changed"
 }
 
 test_neovim_pinned_version_unchanged() {
   env_ready ubuntu debian noble; make_tools_ok
-  nvim_reports 0.12.7
+  nvim_reports 0.13.0
   run_tools
   assert_eq 0 "$RC" "rc"
   assert_contains "$OUT" "unchanged: tool_neovim" "unchanged"
@@ -110,9 +110,9 @@ test_neovim_other_version_is_drift_then_applied() {
   run_tools --check
   assert_eq 1 "$RC" "check rc"
   assert_contains "$OUT" "drift: tool_neovim" "drift in check"
-  assert_contains "$OUT" "installed 0.10.4, pinned 0.12.7" "detail"
+  assert_contains "$OUT" "installed 0.10.4, pinned 0.13.0" "detail"
   run_tools
-  assert_eq 1 "$(grep -c '^nvim-script -v 0.12.7 --remove-apt$' "$TEST_HOME/calls.log")" "applied with the pin"
+  assert_eq 1 "$(grep -c '^nvim-script -v 0.13.0 --remove-apt$' "$TEST_HOME/calls.log")" "applied with the pin"
   assert_contains "$OUT" "changed: tool_neovim" "changed"
 }
 
