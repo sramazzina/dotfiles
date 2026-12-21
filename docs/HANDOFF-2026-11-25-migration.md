@@ -227,4 +227,6 @@ History:
 
 - sera01 run (2026-12-21): the checkout was already pulled by a plain `git pull`, so `--upgrade` did not restart and never ran the normal install; nvim stayed 0.12.7. `install.sh --only env` then installed 0.13.0 (SHA256 verified). Gap opened as #98 (option A, user decision: `--upgrade` always runs the normal install). Until #98 ships: on a machine whose checkout is already current, run plain `install.sh`, not `--upgrade`.
 
-**Next:** close #96 when the user reports `--check` aligned and `:checkhealth vim.deprecated` / `vim.pack` on sera01. #98 to implement (user picks when). Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
+**#96 closed** (2026-12-21): sera01 `--check` aligned, `:checkhealth vim.deprecated` / `vim.pack` ok. arm64 (nvidia01) not run yet: check `nvim --version` there.
+
+**Next:** #98 to implement (user picks when). Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
