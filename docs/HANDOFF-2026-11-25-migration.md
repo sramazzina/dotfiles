@@ -1,4 +1,4 @@
-# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-21; read the last section first; supersedes HANDOFF-2026-11-25-resume.md)
+# HANDOFF — 2026-11-25 — project migration (#14) and dotfiles merge progress (last update 2026-12-21 evening; read the last section first; supersedes HANDOFF-2026-11-25-resume.md)
 
 Conversation language with the user: Italian. Artifacts: English. Dev clone: `/home/sramazzina/work/sramazzina/dotfiles` (the older handoff named a wrong path under `work/serasoft/`). Installed clone: `~/.dotfiles` since PR #53 (sera01 migrated 2026-12-11; other known servers still at `~/.agent-dotfiles`; may lag the dev clone by docs-only commits — pull when convenient). All projects live under `/home/sramazzina/work/serasoft/`.
 
@@ -192,3 +192,18 @@ History:
 **On hold:** #35, native Windows for colleagues (WSL is already covered). Brainstorming started; the findings, options A1/A2/B/C and open points are in the two issue comments of 2026-12-21. Colleagues do not need Claude to use PowerShell, but they know Windows better than a Linux shell. The user is thinking it over and will resume it: do not start a design doc or code before the choice. Reservation of the user about A: relying on Bash feels like staying on Linux in WSL.
 
 **Next:** nothing is assigned. **Open (user picks):** #14 next project; #29; #30; unification list (item 4); older parked minors (context7 `--check` message, `lib/agents.sh:224` `grep -q` under pipefail, stale `origin/feat/bash-language-layer`).
+
+## Session 2026-12-21 (evening: #33 roles design implemented, PR #91 merged)
+
+- **PR #91 merged** (squash `364b22b`), closes the task issues #86–#90. Spec `docs/superpowers/specs/2026-12-21-architect-worker-roles-design.md`, plan `docs/superpowers/plans/2026-12-21-architect-worker-roles.md`. Branch deleted locally and on the remote; local `main` pulled. Suite: 376 pass, 0 fail.
+- Delivered: shared rule files `agents/shared/roles.md` and `agents/shared/dev-tools.md` (Claude Code imports them, same meaning as before); `agents/opencode/binding.md`; template `agents/opencode/config.template.json`; `install.sh --enable-opencode <dir> --architect <provider/model> --worker <provider/model> [--lang <lang>]... [--dry-run]` (`lib/opencode.sh`) writes the private `<dir>/.opencode/opencode.json`. Docs: user manual section "Architect and worker roles in opencode", README, `agents/opencode/NOTES.md` ("Verified on 2.6.6" holds the live facts).
+- Changes to the approved design, all live-checked on opencode 2.6.6: `edit` rules do not cover MCP tools, so `architect`, `explore`, `reviewer` get only Serena's read tools (`query_project` goes to `general`); the Serena command passes `--agent-interface tools` (a fresh Serena config defaults to REPL; a project-level `agent_interface: REPL` still wins); `explore`/`reviewer` ask before `git switch/add/commit`; every policy rule has a `*=* ` copy for leading assignments, and `git -* push*` covers git options before `push` (both escapes were proven live before the fix).
+- Known limits (documented): shell rules are friction, not a sandbox (`sudo`, `command`, `bash -c` not covered; workers can read outside the project); the architect's force push with a git option before `push` only asks; a rejected command can be delegated to `general`; a git worktree has no generated file (enable it before opencode starts there); precedence against a project's own committed permissions is not tested live.
+- Live runs used only `openrouter/google/gemini-3.5-flash-lite` and `openrouter/deepseek/deepseek-v4.1-flash`, total about $0.5. Side effects: the global `AGENTS.md` and the rule files reached those two models; one failed request (toy text, no cost) went to OrcaRouter by a set-up error; a toy project entry is in `~/.serena/serena_config.yml`. The user was asked to check the OpenRouter activity log for 2026-12-21 19:49–20:05 and 21:00–21:32 UTC (title calls are invisible in exports); result not reported yet.
+- Parked minor: the "every policy rule has a prefixed copy" test checks `policy` only, not `subagentPolicy`.
+
+**Next (the user asked to clear the context first):**
+1. Update the installed clone: `git -C ~/.dotfiles pull --ff-only` (still at `cab5172`). Until then Claude Code loads the old rule files and `--enable-opencode` fails with `missing (update ~/.dotfiles)`.
+2. Pilot of spec section 8 on this repository: `~/.dotfiles/install.sh --enable-opencode . --architect <model> --worker <model> --lang bash`; the user picks the model pair; one small real issue from design to PR in opencode; record cost and rework rounds in #33, then close #33. Before it: `.serena/project.yml` of this repo must not set `agent_interface`.
+
+**Still open (user picks):** #35 on hold; #14 next project; #29; #30; unification list (item 4); older parked minors.
