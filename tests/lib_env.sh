@@ -333,6 +333,17 @@ upd_ready() {
   CACHE="$HOME/.cache/dotfiles"
 }
 
+# upd_tools_present: put back the tools upd_ready removed, for tests that expect --upgrade to exit 0: its
+# normal install would try to install them, and they have no release fixtures to install from.
+upd_tools_present() {
+  local t
+  mkdir -p "$HOME/.local/bin" "$HOME/.nvm/node/bin"
+  for t in "$TEST_HOME/bin/lazygit" "$TEST_HOME/bin/lazydocker" "$TEST_HOME/bin/procs" \
+    "$HOME/.local/bin/glow" "$HOME/.nvm/node/bin/tree-sitter"; do
+    printf '#!/bin/sh\n' > "$t"; chmod +x "$t"
+  done
+}
+
 # run_upd <install.sh args>: no --only (the update modes refuse it); PATH is the shims plus a copy of
 # /usr/bin without the tools under test.
 run_upd() {

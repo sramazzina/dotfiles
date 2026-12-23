@@ -79,6 +79,7 @@ test_check_updates_neovim_pin_notice() {
 
 test_upgrade_applies_only_outdated() {
   upd_ready
+  upd_tools_present
   shim_bin lazygit "version=0.44.1"
   shim_bin procs "procs 0.14.12"
   upd_lazygit v0.45.0
@@ -157,6 +158,7 @@ hold_check_lock() {
 
 test_upgrade_waits_for_running_check() {
   upd_ready
+  upd_tools_present
   hold_check_lock 1 write
   DOTFILES_UPDATE_LOCK_WAIT=5 run_upd --upgrade
   wait "$HOLDER" || true
@@ -167,6 +169,7 @@ test_upgrade_waits_for_running_check() {
 
 test_upgrade_uncontended_does_not_wait() {
   upd_ready
+  upd_tools_present
   run_upd --upgrade
   assert_eq 0 "$RC" "rc: $OUT"
   assert_not_contains "$OUT" "waiting for a running update check" "no waiting note without a running check"
@@ -174,6 +177,7 @@ test_upgrade_uncontended_does_not_wait() {
 
 test_upgrade_lock_timeout_continues() {
   upd_ready
+  upd_tools_present
   shim_bin lazygit "version=0.44.1"
   upd_lazygit v0.45.0
   hold_check_lock 20

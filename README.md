@@ -34,7 +34,7 @@ install.sh --only agents|env         # one component
 install.sh --dry-run                 # show what would change; combinable with --only
 install.sh --check                   # read-only alignment report; combinable with --only
 install.sh --check-updates           # look for newer versions, write the update cache
-install.sh --upgrade                 # upgrade the outdated components and the dotfiles checkout
+install.sh --upgrade                 # update the dotfiles checkout, run the install, upgrade what is outdated
 install.sh --enable-dev <dir> [--lang <lang>]...   # dev profile in one project
 install.sh --enable-opencode <dir> --architect <provider/model> --worker <provider/model> [--lang <lang>]...
                                      # architect and worker models for opencode in one project

@@ -36,6 +36,7 @@ nvm() {
     --version) echo "\$STUB_NVM_VERSION" ;;
     version) echo "\$STUB_NODE_LOCAL"; [ "\$STUB_NODE_LOCAL" != N/A ] || return 3 ;;
     version-remote) echo "\$STUB_NODE_REMOTE" ;;
+    which) echo "\$HOME/.nvm/node/bin/node" ;;
   esac
 }
 NVM
@@ -106,6 +107,7 @@ test_current_curl_tools_not_reapplied() {
   # Every curl|sh tool has a real latest-version source, so none is an _always_upgrade tool: with
   # nothing outdated, --upgrade must not fetch any installer.
   upd_ready
+  upd_tools_present
   tools_world current
   run_upd --upgrade
   assert_eq 0 "$RC" "rc: $OUT"
@@ -120,6 +122,7 @@ test_current_curl_tools_not_reapplied() {
 
 test_upgrade_reapplies_outdated_curl_tools() {
   upd_ready
+  upd_tools_present
   tools_world behind
   run_upd --upgrade
   assert_eq 0 "$RC" "rc: $OUT"
@@ -133,6 +136,7 @@ test_upgrade_reapplies_outdated_curl_tools() {
 
 test_node_lts_upgrade_sets_default() {
   upd_ready
+  upd_tools_present
   tools_world current
   export STUB_NODE_LOCAL=v22.23.1   # only Node is behind
   run_upd --upgrade
@@ -144,6 +148,7 @@ nvm alias default lts/*" "$(calls | grep -E '^nvm (install|alias)')" "nvm calls,
 
 test_nvm_and_node_behind_moves_packages_and_default() {
   upd_ready
+  upd_tools_present
   tools_world behind          # nvm 0.40.9 and Node v22.23.1, both behind
   run_upd --upgrade
   assert_eq 0 "$RC" "rc: $OUT"
@@ -171,6 +176,7 @@ test_node_lts_without_nvm_is_silent() {
 
 test_serena_upgrade_allows_prerelease() {
   upd_ready
+  upd_tools_present
   tools_world current
   home_bin "$HOME/.local/bin/uv" "echo \"uv \$*\" >> \"$TEST_HOME/calls.log\"
 case \"\$1\" in --version) echo 'uv 0.13.14' ;; tool) [ \"\$2\" != list ] || printf 'serena-agent v2.1.0\n- serena\n' ;; esac"

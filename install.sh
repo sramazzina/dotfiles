@@ -27,7 +27,7 @@ Usage:
                                              full install (env, then agents); --only runs one component;
                                              --check reports state without changing anything
   install.sh --check-updates                 look for newer versions of the installed tools and write the update cache
-  install.sh --upgrade                       upgrade the outdated tools and the dotfiles checkout
+  install.sh --upgrade                       update the dotfiles checkout, run the install, upgrade what is outdated
                                              (--check-updates and --upgrade exclude every other option)
   install.sh --enable-dev <dir> [--lang <lang>]... [--dry-run]
                                              enable dev profile (and language rules) in one project

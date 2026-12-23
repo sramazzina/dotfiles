@@ -149,8 +149,73 @@ test_upgrade_reexec_runs_normal_install_first() {
   [ "$first_unchanged" -lt "$first_upgraded" ] || fail "normal install must come before the upgrades: $OUT"
 }
 
+# The line of env_main's first item: the marker that the normal install ran. (`platform:` will not do:
+# updates_prepare logs it too.)
+NORMAL_INSTALL_MARK='^(unchanged|changed): apt_universe$'
+normal_install_runs() { printf '%s\n' "$OUT" | grep -cE "$NORMAL_INSTALL_MARK"; }
+
+test_upgrade_current_checkout_runs_normal_install() {
+  git_ready
+  # shellcheck source=/dev/null
+  source "$REPO_ROOT/tools/neovim.sh"
+  # neovim in drift from the pin, as after a pin bump pulled by a plain `git pull`
+  shim_bin nvim "NVIM v0.10.4"
+  run_upd --upgrade
+  # rc is not checked: the normal install tries the missing tools, which have no fixtures
+  assert_eq 1 "$(normal_install_runs)" "normal install ran once: $OUT"
+  assert_eq 1 "$(grep -c "^nvim-script -v $NVIM_VERSION --remove-apt\$" "$TEST_HOME/calls.log")" "pin applied"
+  assert_contains "$OUT" "changed: tool_neovim" "drift applied"
+}
+
+test_upgrade_with_pull_runs_normal_install_once() {
+  git_ready
+  mark_install
+  run_upd --upgrade
+  # rc is not checked: the normal install tries the missing tools, which have no fixtures
+  assert_eq 1 "$(printf '%s\n' "$OUT" | grep -c '^REEXEC-MARK$')" "one re-exec"
+  assert_eq 1 "$(normal_install_runs)" "normal install ran once: $OUT"
+  local mark install
+  mark="$(printf '%s\n' "$OUT" | grep -n '^REEXEC-MARK$' | cut -d: -f1)"
+  install="$(printf '%s\n' "$OUT" | grep -nE "$NORMAL_INSTALL_MARK" | cut -d: -f1)"
+  [ "$mark" -lt "$install" ] || fail "normal install must run from the new code: $OUT"
+}
+
+test_upgrade_skipped_pull_still_runs_normal_install() {
+  git_ready
+  git -C "$CLONE" checkout -q -b wip
+  push_commits "$PUSHER" 1
+  run_upd --upgrade
+  # rc is not checked: the normal install tries the missing tools, which have no fixtures
+  assert_contains "$OUT" "skipped: dotfiles (not on main)" "pull skipped"
+  assert_eq 1 "$(normal_install_runs)" "normal install ran once: $OUT"
+}
+
+test_upgrade_failed_pull_still_runs_normal_install() {
+  git_ready
+  push_commits "$PUSHER" 1
+  # git works (the fetch finds the new commit) except `pull`
+  local real; real="$(command -v git)"
+  printf '#!/bin/sh\ncase " $* " in *" pull "*) exit 1 ;; esac\nexec "%s" "$@"\n' "$real" > "$TEST_HOME/bin/git"
+  chmod +x "$TEST_HOME/bin/git"
+  run_upd --upgrade
+  assert_eq 1 "$RC" "rc: $OUT"
+  assert_contains "$OUT" "failed: dotfiles" "pull failed"
+  assert_eq 1 "$(normal_install_runs)" "normal install ran once: $OUT"
+}
+
+test_upgrade_gate_failure_stops_before_upgrades() {
+  git_ready
+  shim_bin lazygit "version=0.44.1"
+  upd_lazygit v0.45.0
+  write_os_release fedora fedora x
+  run_upd --upgrade
+  assert_eq 2 "$RC" "rc: $OUT"
+  assert_not_contains "$OUT" "upgraded:" "no upgrade on an unsupported platform"
+}
+
 test_omz_and_plugin_behind_upgraded() {
   git_ready
+  upd_tools_present
   rm -rf "$HOME/.oh-my-zsh"
   git_pair "$HOME/.oh-my-zsh"
   local plugins="$HOME/.oh-my-zsh/custom/plugins"

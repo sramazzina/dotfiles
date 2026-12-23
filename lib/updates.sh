@@ -210,10 +210,10 @@ updates_check_main() {
   return 0
 }
 
-# --upgrade: apply every outdated id (one failure does not stop the others), re-apply the
-# _always_upgrade ids, show the notices, drop the cache of pending updates.
+# --upgrade: pull the checkout, run the normal install, apply every outdated id (one failure does not
+# stop the others), re-apply the _always_upgrade ids, show the notices, drop the cache of pending updates.
 updates_upgrade_main() {
-  local id out rc note wait_s="${DOTFILES_UPDATE_LOCK_WAIT:-60}"
+  local id note wait_s="${DOTFILES_UPDATE_LOCK_WAIT:-60}"
   case "$wait_s" in ''|*[!0-9]*) wait_s=60 ;; esac
   # Take check.lock so the upgrade does not overlap a running background check (the check would rewrite
   # the cache this run removes). After the re-exec fd 9 is the inherited descriptor that already holds
@@ -227,26 +227,13 @@ updates_upgrade_main() {
   fi
   env_load_tools
   updates_build_ids
-  if [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ]; then
-    env_main 9>&- || return "$?"
-    agents_main 9>&-
-  fi
+  # The checkout goes first: a successful pull replaces this process, so the normal install below runs
+  # once, from the new code. After the re-exec the checkout is already current.
+  [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ] || updates_upgrade_id dotfiles
+  env_main 9>&- || return "$?"
+  agents_main 9>&-
   for id in "${UPDATE_IDS[@]}"; do
-    declare -F "${id}_outdated" >/dev/null || continue
-    # after the re-exec the checkout is already current: run the normal install, then the rest
-    if [ "$id" = dotfiles ] && [ -n "${DOTFILES_UPGRADE_REEXEC:-}" ]; then continue; fi
-    if note="$(updates_dotfiles_skip_reason "$id" 9>&-)"; then log "skipped: $id ($note)"; continue; fi
-    updates_id_active "$id" || continue
-    rc=0
-    out="$("${id}_outdated" 9>&-)" || rc=$?
-    out="${out%%$'\n'*}"
-    if [ "$rc" != 0 ]; then log "unknown: $id"; continue; fi
-    case "$out" in
-      "") continue ;;
-      skip|"skip "*) log "skipped: $id ($(updates_skip_reason "$out"))"; continue ;;
-    esac
-    if [ "$id" = dotfiles ]; then updates_dotfiles_pull_reexec "$out"; continue; fi
-    updates_run_upgrade "$id" "$out"
+    [ "$id" = dotfiles ] || updates_upgrade_id "$id"
   done
   for id in "${UPDATE_IDS[@]}"; do
     declare -F "${id}_always_upgrade" >/dev/null || continue
@@ -260,6 +247,24 @@ updates_upgrade_main() {
   done
   rm -f "$UPDATE_CACHE_DIR/updates"
   return 0
+}
+
+# updates_upgrade_id <id>: upgrade <id> when its check says it is outdated. For dotfiles this pulls and
+# does not return (re-exec), unless the pull fails.
+updates_upgrade_id() {
+  local id="$1" out rc=0 note
+  declare -F "${id}_outdated" >/dev/null || return 0
+  if note="$(updates_dotfiles_skip_reason "$id" 9>&-)"; then log "skipped: $id ($note)"; return 0; fi
+  updates_id_active "$id" || return 0
+  out="$("${id}_outdated" 9>&-)" || rc=$?
+  out="${out%%$'\n'*}"
+  if [ "$rc" != 0 ]; then log "unknown: $id"; return 0; fi
+  case "$out" in
+    "") return 0 ;;
+    skip|"skip "*) log "skipped: $id ($(updates_skip_reason "$out"))"; return 0 ;;
+  esac
+  if [ "$id" = dotfiles ]; then updates_dotfiles_pull_reexec "$out"; return 0; fi
+  updates_run_upgrade "$id" "$out"
 }
 
 # Runs <id>_upgrade (or <id>_apply) and logs the result; a failure sets FAILED=1.
