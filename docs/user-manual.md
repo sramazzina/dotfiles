@@ -46,7 +46,7 @@ install.sh --help
 | `--dry-run` | Prints each action prefixed `DRY-RUN ` and changes nothing. A step a real run would apply prints `DRY-RUN would apply: <step>`. |
 | `--check` | Read-only alignment report, one line per item (see below). Implies a dry run. |
 | `--check-updates` | Looks for newer versions of the installed components and writes the update cache. Never changes a tool. Prints `outdated:`, `skipped:`, `unknown:` and `note:` lines and ends with `updates: N available`. |
-| `--upgrade` | Upgrades every outdated component and the dotfiles checkout, then prints the notices. Prints `upgraded:`, `skipped:`, `unknown:`, `failed:`, `pulled:` and `note:` lines. |
+| `--upgrade` | Updates the dotfiles checkout, runs the normal install, upgrades every outdated component, then prints the notices. Prints `upgraded:`, `skipped:`, `unknown:`, `failed:`, `pulled:` and `note:` lines, plus the lines of the normal install. |
 | `--enable-dev <dir>` | Enables the dev profile in one project (see "Enable the dev profile"). |
 | `--lang <lang>` | With `--enable-dev`: also imports `languages/<lang>.md`. Repeatable. With `--enable-opencode`: lists the language file in `instructions`; repeatable. |
 | `--enable-opencode <dir>` | Writes the architect/worker configuration of opencode for one project (see "Architect and worker roles in opencode"). |
@@ -138,7 +138,7 @@ Update now? [Y/n]
 
 | Answer | Effect |
 |---|---|
-| Enter, `y`, `Y` | Runs `install.sh --upgrade` in the foreground. The cache of pending updates is removed when it ends. |
+| Enter, `y`, `Y` | Runs `install.sh --upgrade` in the foreground: the normal install first, then the upgrades. The cache of pending updates is removed when it ends. |
 | `n`, `N` | Dismisses the list. The cache entry is removed; the next look happens after the interval. |
 | No answer within 30 s | The prompt ends for this shell. The cache is kept, so the next shell asks again. |
 | Any other answer | Nothing is done and the cache is kept. |
@@ -191,11 +191,13 @@ A run of `--check-updates` rewrites `updates` and `last-check`. Delete `last-che
 
 Otherwise it is reported as `skipped: dotfiles (not on main)` or `(local changes)` and left alone. This keeps the update from touching work in progress. The update is `git pull --ff-only`: it never merges.
 
-After a successful pull, `install.sh --upgrade` restarts once from the new code (`pulled: dotfiles (N commits), restarting from the new code`). The restarted run first performs the normal install (`env` and `agents`), then upgrades the rest. If the pull added apt packages, this install may ask for the sudo password. If the pull fails, `failed: dotfiles` is printed and the run continues with the old code.
+After a successful pull, `install.sh --upgrade` restarts once from the new code (`pulled: dotfiles (N commits), restarting from the new code`), so the normal install and the upgrades use the new code. If the pull fails, `failed: dotfiles` is printed and the run continues with the old code.
 
 ### What `--upgrade` does with the other components
 
-Each outdated component is upgraded in turn; one failure does not stop the others (it prints `failed: <id>` and the exit code is 1). Components that are not installed are left out silently. Before it starts, `--upgrade` takes `check.lock` and waits up to 60 s (`DOTFILES_UPDATE_LOCK_WAIT`, in seconds) for a background look to end (it prints `note: waiting for a running update check` when it has to wait), so the look does not rewrite the cache this run removes. On timeout it prints `note: update check still running, lock not taken` and continues. After the upgrades, the notices are printed again and the update cache is removed. See the "Upgrade" column below for the method of each component.
+`--upgrade` first handles the dotfiles checkout (see above), then always runs the normal install (`env` and `agents`), also when there was nothing to pull, the pull was skipped or failed, or you pulled the checkout yourself. The normal install installs what is missing, applies drift it can fix (for example a new neovim pin), and updates links, settings and MCP servers. It runs once per `--upgrade` and may ask for the sudo password when a step needs root. On an unsupported platform `--upgrade` stops with exit code 2.
+
+Then each outdated component is upgraded in turn; one failure does not stop the others (it prints `failed: <id>` and the exit code is 1). Before it starts, `--upgrade` takes `check.lock` and waits up to 60 s (`DOTFILES_UPDATE_LOCK_WAIT`, in seconds) for a background look to end (it prints `note: waiting for a running update check` when it has to wait), so the look does not rewrite the cache this run removes. On timeout it prints `note: update check still running, lock not taken` and continues. After the upgrades, the notices are printed again and the update cache is removed. See the "Upgrade" column below for the method of each component.
 
 ## Software components
 
@@ -253,7 +255,7 @@ The repo `.zshrc` puts `~/.local/bin` and `~/.opencode/bin` on `PATH`, initialis
 
 ### Agents
 
-`./install.sh --only agents` runs these on any system. Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. These items have no version check and are not upgraded by `--upgrade`; after a manual `git pull`, re-run `./install.sh --only agents` (a pull done by `--upgrade` already does this: the restarted run executes `agents`).
+`./install.sh --only agents` runs these on any system. Prerequisites: `jq` and `claude` (without them the settings and MCP steps are skipped and the run exits 1). Also reported when missing: `git`, `gh`, `serena`, `serena-hooks`, `uvx`, `node`, `npx`. `claude` and `gh` should be logged in. These items have no version check; `--upgrade` re-applies them because it always runs the normal install, also after a manual `git pull`.
 
 | Item | Purpose | Location | How it is applied |
 |---|---|---|---|
@@ -394,7 +396,7 @@ git -C ~/.dotfiles remote set-url origin https://github.com/sramazzina/dotfiles.
 | `skipped: dotfiles (not on main)`, `(local changes)`, `(diverged from origin/main)` | The checkout is not in a state the installer may update. Switch to `main`, commit or stash tracked changes, or reconcile with `origin/main` by hand. |
 | New `GITHUB_TOKEN` or changed token, but shells still fail | Open shells keep the old environment. Open a new shell, or `export GITHUB_TOKEN=...` in the current one, then run `./install.sh --check-updates`. |
 | Another check or prompt seems stuck | A second `--check-updates` running at the same time does nothing (it holds `check.lock`). Wait for the first to end. `--upgrade` waits up to 60 s for the running one, then continues without the lock. A lock is released when its process ends; a stale file is harmless. |
-| `--upgrade` asks for the sudo password after a pull | The pull changed the repo and the restarted run applies the normal install first; a new apt package or step may need root. |
+| `--upgrade` asks for the sudo password | It runs the normal install first; a missing apt package, a new neovim pin or another step may need root. |
 | `--check` says `drift: tool_nvm (apt nodejs also installed)` | Remove the apt package by hand: `sudo apt-get remove nodejs npm`. |
 | `failed: <id>` after `--upgrade` | Run `./install.sh --upgrade` again (a plain `./install.sh` only installs missing tools); the exit code was 1. Other components were still upgraded. |
 
