@@ -225,8 +225,15 @@ History:
 - Side effect: a research subagent started `nvim` with the real config at 22:58; `vim.pack` installed kickstart plugins into `~/.local/share/nvim/site/pack/core/opt` and created `~/.config/nvim/nvim-pack-lock.json` (what the first start does anyway). Tell research subagents not to start `nvim`.
 - Parked: `tools/neovim.sh` header says a bump is "one line", but the test stubs must follow; `tools/install-nvim.sh` `MIN_GLIBC="2.31"` looks too low (0.12.7 and 0.13.0 both need `GLIBC_2.34`; unverified on an old system); `drafts/global-CLAUDE.md.proposed` still has the old merge wording.
 
-- sera01 run (2026-12-21): the checkout was already pulled by a plain `git pull`, so `--upgrade` did not restart and never ran the normal install; nvim stayed 0.12.7. `install.sh --only env` then installed 0.13.0 (SHA256 verified). Gap opened as #98 (option A, user decision: `--upgrade` always runs the normal install). Until #98 ships: on a machine whose checkout is already current, run plain `install.sh`, not `--upgrade`.
+- sera01 run (2026-12-21): the checkout was already pulled by a plain `git pull`, so `--upgrade` did not restart and never ran the normal install; nvim stayed 0.12.7. `install.sh --only env` then installed 0.13.0 (SHA256 verified). Gap opened as #98 (option A, user decision: `--upgrade` always runs the normal install). Fixed by #98 (see below).
 
 **#96 closed** (2026-12-21): sera01 `--check` aligned, `:checkhealth vim.deprecated` / `vim.pack` ok. arm64 (nvidia01) not run yet: check `nvim --version` there.
 
-**Next:** #98 to implement (user picks when). Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
+## Session 2026-12-23 (#98 done, PR #99 merged)
+
+- **#98 closed** by PR #99 (squash `0a93a04`). Spec `docs/superpowers/specs/2026-12-23-upgrade-normal-install-design.md`, plan `docs/superpowers/plans/2026-12-23-upgrade-normal-install.md`. Every `install.sh --upgrade` now runs the normal install once: after the restart when it pulls, directly otherwise (current checkout, skipped or failed pull). Loop body moved into `updates_upgrade_id`. 383 pass, 0 fail. Branch deleted locally and on the remote.
+- Behaviour change for users: `--upgrade` and the daily `Update now?` prompt install what is missing (also a tool removed on purpose) and may ask for sudo; offline, a missing tool makes it exit 1.
+- Accepted minors: the gate-failure test was green before the change (`updates_prepare` gates first); the rc assert in the failed-pull test proves little alone. Optional docs touch-ups: say explicitly that a removed tool comes back; README developer note could mention `--upgrade`.
+- To check (user): on sera01, `~/.dotfiles/install.sh --upgrade` with a current checkout shows `unchanged: tool_neovim`.
+
+**Next:** nothing assigned. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
