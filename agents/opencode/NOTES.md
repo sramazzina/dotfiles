@@ -54,7 +54,7 @@ Checked on 2026-12-21 with opencode 2.6.6 (`--standalone`), Serena 2.1.0, a toy 
 
 - `edit: * deny` does not cover MCP tools. With the Task 3 rules and no Serena rule, `architect` changed `src/app.sh` through Serena `replace_content`, in code mode (`execute` + `tools.serena.replace_content`) and with `"codemode": false` (direct `serena_replace_content`). Judged by the file content.
 - A permission action for an MCP tool is `<server>_<tool>` with resource `*` (docs: `permissions.mdx`, `tools.mdx`); letters, digits, `_` and `-` are kept, other characters become `_`. The action accepts a wildcard (`serena_*`). `execute` has its own action (`execute`, resource `*`); a deny removes code mode. Nested tools called inside `execute` enforce their own rules, so the `serena_*` rules apply in code mode too.
-- Denied MCP tools in code mode (tested on `architect`, `reviewer`, `explore`): `architect` and `reviewer` calling `tools.serena.replace_content` through `execute` got `Unknown tool 'serena.replace_content'`. `explore` has no `execute` tool and gets Serena as direct `serena_*` tools even in code mode; its attempted `serena_replace_content` call failed with `No tool named "serena_replace_content" is currently available`. The file stayed unchanged in every denied case.
+- Denied MCP tools in code mode (tested on `architect`, `reviewer`, `explore`): `architect` and `reviewer` calling `tools.serena.replace_content` through `execute` got `Unknown tool 'serena.replace_content'`. On 2.6.6 `explore` had no `execute` tool and got Serena as direct `serena_*` tools even in code mode (2.7.0 changed this, see "Verified on 2.7.0"); its attempted `serena_replace_content` call failed with `No tool named "serena_replace_content" is currently available`. The file stayed unchanged in every denied case.
 - `"codemode": false` was tested for `architect` and `general` only. `architect` completed `serena_get_symbols_overview`; its `serena_replace_content` was not attempted (the model answered "NO SUCH TOOL", model-reported). `general` wrote through the direct tool. Model-reported, not proven by a call: `explore` listed exactly the ten allowed Serena tools (code mode config); `explore` in `codemode: false` made no write call in two attempts.
 - Unexplained: in one `codemode: false` session (after a rejected shell call) the architect said `serena_get_symbols_overview` was missing and did not call it; in a fresh session the same call completed.
 - Rule set, appended after the other rules of `architect`, `explore` and `reviewer` (not to `general`, not to the top level) (the same JSON is used in both modes; see the tests above):
@@ -86,6 +86,16 @@ Checked on 2026-12-21 with opencode 2.6.6 (`--standalone`), Serena 2.1.0, a toy 
 
 - Terminals started by `hc` do not inherit the caller's environment (`PATH`, API keys); pass them explicitly.
 - A model can decline to call a tool it expects to be denied (`general` with `gh repo delete x/y` made no tool call at first); judge by the exported tool parts, not by the model's text.
+
+## Verified on 2.7.0
+
+Checked on 2026-12-29 with opencode 2.7.0, the generated file, a toy project and the models of "Verified on 2.6.6". Cost about $0.07.
+
+- **Session escalation (gap, reproduced).** `architect` (edit denied outside `docs/**` and `*.md`) called `tools.opencode.session.create({agent:'build', prompt:...})` inside `execute`: no prompt, no denial, and the `build` session edited `src/`. `general` and `reviewer` also evaluated `opencode_api` as `allow` (computed, escalation not run). Not new: 2.6.6 had no permission check at all on `session.create` and `session.prompt` (from source, not run).
+- **Fix.** 2.7.0 adds the actions `opencode_session_create`, `opencode_session_prompt` and `opencode_api`. `architect`, `general`, `reviewer` and `explore` now end with `opencode_*` and `automation_*` deny rules. Live result on `architect`: `session.create` is `Unknown tool`, `POST /api/session` is `Permission denied: opencode_api`, `tools.automation` is empty, and Serena `get_symbols_overview` still works. The other three agents were not run with the rules. `opencode_*` also removes the MCP resource and artifact tools under `opencode`; `tools.opencode.worktree_create` is still listed (not tested). The rules cover opencode's tools only, not the shell: `general` can still start another opencode session from a command.
+- **`explore` has `execute`** (opencode PRs #75741, #77063) and reaches Serena inside it, with the same ten read tools.
+- **Session and worktree tools** enforce permission checks (opencode PRs #77044, #77048, #77050) (release notes, not run).
+- The hermetic test suite passed and the generated file validated against `https://opencode.ai/config.json` (permission `action` strings are free text, so the schema does not check them).
 
 ## Acceptance of the generated file
 
