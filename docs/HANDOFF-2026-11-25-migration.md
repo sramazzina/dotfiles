@@ -236,4 +236,9 @@ History:
 - Accepted minors: the gate-failure test was green before the change (`updates_prepare` gates first); the rc assert in the failed-pull test proves little alone. Optional docs touch-ups: say explicitly that a removed tool comes back; README developer note could mention `--upgrade`.
 - To check (user): on sera01, `~/.dotfiles/install.sh --upgrade` with a current checkout shows `unchanged: tool_neovim`.
 
+## Session 2026-12-29 (new project garmin-mcp initialized)
+
+- `/home/sramazzina/work/sramazzina/garmin-mcp` (new, dev, Java; personal Garmin MCP server): `git init` on `main`, `install.sh --enable-dev . --lang java`, Serena `project create --language java`, prompt renamed to `docs/SPEC.md`, minimal `.gitignore` (secrets, `.env*`, Serena local/cache, Java build/IDE), initial commit `33f8129` pushed to `origin` `git@github.com:sramazzina/garmin-mcp.git`. The GitHub repo is public: the user's choice, although the spec asks for a private one (health data; filled-in parameters will expose IPs, DNS names, admin network).
+- Development happens in another session/agent. Left to it: gitleaks (not installed; the spec asks for a scan before commits), spec parameters, `CLAUDE.md` (Phase 0), approve the `CLAUDE.local.md` imports at the first session.
+
 **Next:** nothing assigned. Possible follow-up (user decides): make the opencode flow open the PR and use the repo branch prefixes. **Still open (user picks):** #35 on hold; #14 next project; #29; #30; `lib/agents.sh` `grep -q` under pipefail; stale `origin/feat/bash-language-layer`.
