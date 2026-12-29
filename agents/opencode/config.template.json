@@ -55,7 +55,9 @@
           { "action": "serena_initial_instructions", "resource": "*", "effect": "allow" },
           { "action": "serena_list_memories", "resource": "*", "effect": "allow" },
           { "action": "serena_read_memory", "resource": "*", "effect": "allow" },
-          { "action": "serena_search_for_pattern", "resource": "*", "effect": "allow" }
+          { "action": "serena_search_for_pattern", "resource": "*", "effect": "allow" },
+          { "action": "opencode_*", "resource": "*", "effect": "deny" },
+          { "action": "automation_*", "resource": "*", "effect": "deny" }
         ]
       },
       "general": {
@@ -63,7 +65,9 @@
         "model": "@WORKER@",
         "system": "You are a worker: do the task yourself and report back to the caller.",
         "permissions": [
-          { "action": "subagent", "resource": "*", "effect": "deny" }
+          { "action": "subagent", "resource": "*", "effect": "deny" },
+          { "action": "opencode_*", "resource": "*", "effect": "deny" },
+          { "action": "automation_*", "resource": "*", "effect": "deny" }
         ]
       },
       "explore": {
@@ -107,7 +111,9 @@
           { "action": "serena_initial_instructions", "resource": "*", "effect": "allow" },
           { "action": "serena_list_memories", "resource": "*", "effect": "allow" },
           { "action": "serena_read_memory", "resource": "*", "effect": "allow" },
-          { "action": "serena_search_for_pattern", "resource": "*", "effect": "allow" }
+          { "action": "serena_search_for_pattern", "resource": "*", "effect": "allow" },
+          { "action": "opencode_*", "resource": "*", "effect": "deny" },
+          { "action": "automation_*", "resource": "*", "effect": "deny" }
         ]
       },
       "reviewer": {
@@ -151,7 +157,9 @@
           { "action": "serena_initial_instructions", "resource": "*", "effect": "allow" },
           { "action": "serena_list_memories", "resource": "*", "effect": "allow" },
           { "action": "serena_read_memory", "resource": "*", "effect": "allow" },
-          { "action": "serena_search_for_pattern", "resource": "*", "effect": "allow" }
+          { "action": "serena_search_for_pattern", "resource": "*", "effect": "allow" },
+          { "action": "opencode_*", "resource": "*", "effect": "deny" },
+          { "action": "automation_*", "resource": "*", "effect": "deny" }
         ]
       },
       "title": {

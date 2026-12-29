@@ -194,3 +194,23 @@ test_effect_serena_tools() {
   expect_effects general serena_replace_content allow '*'
   expect_effects general serena_find_symbol allow '*'
 }
+
+# Without these denies an agent can open a `build` session, or call POST /api/session, and edit code
+# that its own rules deny (#100).
+test_effect_agents_cannot_escalate_through_sessions_or_automations() {
+  render_rules
+  local a
+  for a in architect general explore reviewer; do
+    expect_effects "$a" opencode_session_create deny '*' build
+    expect_effects "$a" opencode_session_prompt deny '*' build
+    expect_effects "$a" opencode_api deny '*' 'POST /api/session'
+    expect_effects "$a" automation_create deny '*' build
+    # The last rule wins, and an action pattern can be any wildcard: after each deny, only further
+    # denies and shell rules may follow.
+    jq -e --arg ag "$a" '.agents[$ag].permissions as $p
+      | all("opencode_*", "automation_*"; . as $act
+          | ($p | map(.action == $act and .resource == "*" and .effect == "deny") | rindex(true)) as $i
+          | $i != null and ($p[$i + 1:] | all(.effect == "deny" or .action == "shell")))' \
+      <<<"$RENDERED" >/dev/null || fail "$a: missing or overridden opencode_*/automation_* deny" || return 1
+  done
+}
