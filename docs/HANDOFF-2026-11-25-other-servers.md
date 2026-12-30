@@ -1,6 +1,6 @@
 # HANDOFF — 2026-11-25 — migrating other servers (#14)
 
-Conversation language with the user: Italian. Artifacts: English. Server `sera01.serasoft.local` is done (recorded on #14). Open items not related to other servers stay in `docs/HANDOFF-2026-11-25-migration.md`.
+Conversation language with the user: Italian. Artifacts: English. Servers `sera01.serasoft.local` and `sera-git-01` (the AWS server) are done (recorded on #14; on `sera-git-01` the context7 registration is pending and other projects are not inventoried yet). Open items not related to other servers stay in `docs/HANDOFF-2026-11-25-migration.md`.
 
 ## What travels with git and what does not
 
@@ -12,7 +12,7 @@ So every server needs the user-level install plus `--enable-dev` in each dev pro
 ## Procedure per server
 
 1. User-level install: follow the per-server procedure in the body of #14 (steps 1–6: clone, `install.sh --dry-run`, review, `install.sh`, re-run for idempotence, `/memory` check).
-   - Machine still on `~/.agent-dotfiles` (all servers set up before 2026-12-11): follow README "Migrate an existing machine to `~/.dotfiles`" (pull; old-path `install.sh`; `--enable-dev` in each dev project; `rm` the `~/.dotfiles` link, `mv`; `install.sh`), steps back to back. Step 2 of the README is the `--enable-dev` of group A below, so do it there. Then `install.sh --check`: no `legacy anchor` line.
+   - Machine still on `~/.agent-dotfiles` (all servers set up before 2026-12-11): follow "Migrate an existing machine to `~/.dotfiles`" in `docs/user-manual.md` (pull; old-path `install.sh`; `--enable-dev` in each dev project; `rm` the `~/.dotfiles` link, `mv`; `install.sh`), steps back to back. Step 2 of that section is the `--enable-dev` of group A below, so do it there. Then `install.sh --check`: no `legacy anchor` line. Check `git remote -v` of the clone too: machines set up before the repo rename still have the `agent-dotfiles` URL (it works only through the GitHub redirect); fix it with `git remote set-url origin`.
    - Fresh machine: clone straight to `~/.dotfiles`.
 2. Ask the user for the list of projects on the server and the path where they live. Classify each one:
    - **A — already migrated, dev** (table below): `git pull` on `main` (check branch and unpushed commits first), then `install.sh --enable-dev <dir> --lang …` with the flags from the table, after a `--dry-run`. No CLAUDE.md analysis.
@@ -36,7 +36,7 @@ So every server needs the user-level install plus `--enable-dev` in each dev pro
 | coster-hop-plugins | A | `--lang java` | lives under `work/customers/Coster/`, not `work/serasoft/`; a local untracked `.claude/` is now ignored by `.gitignore` |
 | clickup-to-odoo | B | none | on sera01, 29 commits were not pushed (the user pushes). If they are still unpushed, the trimmed CLAUDE.md is not on the remote yet: ask the user before pulling |
 | openmetadata-demo | B | none | |
-| iceberg-platform-lab | B | none | lives under `work/sramazzina/`; formerly `iceberg-platform-poc`. Developed mainly on an AWS server: a clone there may still use the old directory name and remote URL (GitHub redirects) |
+| iceberg-platform-lab | B | none | lives under `work/sramazzina/`; formerly `iceberg-platform-poc`. Developed mainly on an AWS server: the clone there (`sera-git-01`) already uses the new directory name and remote URL, checked on 2026-12-30 |
 
 A project that combines languages passes one `--lang` per language (e.g. `--lang java --lang bash`). A new language gets its `languages/<lang>.md` (issue + PR) only with its first real project.
 
