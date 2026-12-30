@@ -1,6 +1,6 @@
 # HANDOFF — 2026-11-25 — migrating other servers (#14)
 
-Conversation language with the user: Italian. Artifacts: English. Servers `sera01.serasoft.local` and `sera-git-01` (the AWS server) are done (recorded on #14; on `sera-git-01` the context7 registration is pending and other projects are not inventoried yet). Open items not related to other servers stay in `docs/HANDOFF-2026-11-25-migration.md`.
+Conversation language with the user: Italian. Artifacts: English. Servers `sera01.serasoft.local` and `sera-git-01` (the AWS server) are done (recorded on #14; on `sera-git-01` context7 is not registered by choice, so `--check` reports it as missing; its projects are iceberg-platform-lab and, once the user clones it, dbt-project-iceberg-lab). Open items not related to other servers stay in `docs/HANDOFF-2026-11-25-migration.md`.
 
 ## What travels with git and what does not
 
@@ -37,6 +37,7 @@ So every server needs the user-level install plus `--enable-dev` in each dev pro
 | clickup-to-odoo | B | none | on sera01, 29 commits were not pushed (the user pushes). If they are still unpushed, the trimmed CLAUDE.md is not on the remote yet: ask the user before pulling |
 | openmetadata-demo | B | none | |
 | iceberg-platform-lab | B | none | lives under `work/sramazzina/`; formerly `iceberg-platform-poc`. Developed mainly on an AWS server: the clone there (`sera-git-01`) already uses the new directory name and remote URL, checked on 2026-12-30 |
+| dbt-project-iceberg-lab | B | none | clone it next to `iceberg-platform-lab` (its `CLAUDE.md` uses the relative path) |
 
 A project that combines languages passes one `--lang` per language (e.g. `--lang java --lang bash`). A new language gets its `languages/<lang>.md` (issue + PR) only with its first real project.
 
